@@ -80,8 +80,8 @@ test('drama style prompt is injected into image prompt composition', () => {
   assert.match(gridTools, /getDramaStylePrompt\(dramaId\)/)
   // 保存最终提示词时由工具拼接项目视觉风格（风格片段置于最前方）
   assert.match(gridTools, /stylePrompt \? `\$\{stylePrompt\}, \$\{prompt\}` : prompt/)
-  assert.match(assetImages, /getDramaStylePrompt\(char\.dramaId\)/)
-  assert.match(assetImages, /getDramaStylePrompt\(scene\.dramaId\)/)
+  // U2 后形态：主体行守卫后 dramaId 局部捕获，三类入口统一 getDramaStylePrompt(dramaId)
+  assert.match(assetImages, /getDramaStylePrompt\(dramaId\)/)
   assert.match(assetImages, /characterImagePrompt\(char, stylePrompt\)/)
 })
 

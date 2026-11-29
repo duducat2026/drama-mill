@@ -11,6 +11,7 @@ frontend/.output/
 .env
 .env.*
 !.env.example
+!.env.docker.example
 .dbpass.tmp
 .rescue-historical.sh
 configs/config.yaml
@@ -36,7 +37,7 @@ data/static/
 data/storage/
 data/drama_generator.db*
 data/drama_mill.db*
-drama/
+/drama/
 logs/
 *.log
 tmp/
@@ -45,6 +46,7 @@ temp/
 # Agent 工作区：skills 定义保持跟踪，其余产出忽略
 backend/workspace/*
 !backend/workspace/skills/
+!backend/workspace/prompts/
 
 # IDE / 工具 / OS 杂项
 .idea/

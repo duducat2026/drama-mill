@@ -28,11 +28,14 @@
 import type { Pool } from 'mysql2/promise'
 import { ensureSchemaColumns } from './migrations-columns.js'
 import { runSeedStage, SEED_USERS, MODEL_PRICE_SEEDS } from './migrations-seed.js'
+import { ensureWorkspaceSchemaColumns, runWorkspaceMigration } from './migrations-workspaces.js'
 
 export { SEED_USERS, MODEL_PRICE_SEEDS }
 
 /** 迁移入口：建表（调用方已执行）后调用，全部幂等 */
 export async function runMigrationsAndSeed(pool: Pool) {
   await ensureSchemaColumns(pool)
+  await ensureWorkspaceSchemaColumns(pool)
   await runSeedStage(pool)
+  await runWorkspaceMigration(pool)
 }

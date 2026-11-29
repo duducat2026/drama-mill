@@ -46,6 +46,9 @@
       </div>
     </div>
 
+    <!-- U1 创作引导条：一句意图直达 /agent 会话页 -->
+    <AgentHeroBar />
+
     <!-- 存储配额超额告警：用量超过生效配额时提醒用户清理或联系管理员调整 -->
     <div v-if="quota?.exceeded" class="quota-alert" role="alert">
       <TriangleAlert :size="15" :stroke-width="2" />
@@ -97,6 +100,7 @@
         :style-presets="stylePresets"
         @open="openDrama"
         @delete="d => dramaToDelete = d"
+        @share="d => shareDrama = d"
       />
     </div>
 
@@ -116,6 +120,7 @@
     </div>
 
     <ProjectCreateDialog v-model:open="showCreate" :style-presets="stylePresets" />
+    <ProjectShareDialog :open="!!shareDrama" :drama="shareDrama" @close="shareDrama = null" />
     <ConfirmDialog
       :open="!!dramaToDelete"
       title="删除项目"
@@ -142,6 +147,7 @@ import { BookOpen, FilePlus, FolderPlus, LayoutDashboard, ListChecks, Plus, Sear
 import { toast } from 'vue-sonner'
 import { dramaAPI, stylePresetAPI, api, quotaAPI } from '~/composables/useApi'
 import NovelImportWizard from '~/components/NovelImportWizard.vue'
+import AgentHeroBar from '~/components/index/AgentHeroBar.vue'
 import BatchProductionPanel from '~/components/BatchProductionPanel.vue'
 
 const { user, isAdmin, fetchMe } = useAuth()
@@ -167,6 +173,7 @@ const searchKeyword = ref('')
 const statusFilter = ref('all')
 const sortMode = ref('updated')
 const dramaToDelete = ref(null)
+const shareDrama = ref(null)
 const deletingDrama = ref(false)
 const stylePresets = ref([])
 const filters = [

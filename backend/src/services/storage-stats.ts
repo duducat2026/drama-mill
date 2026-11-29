@@ -43,6 +43,7 @@ const CATEGORIES = [
   { key: 'videos', label: '视频片段' },
   { key: 'merged', label: '拼接成片' },
   { key: 'uploads', label: '用户上传' },
+  { key: 'audio', label: '配音音频' },
   { key: 'temp', label: '临时文件' },
 ] as const
 

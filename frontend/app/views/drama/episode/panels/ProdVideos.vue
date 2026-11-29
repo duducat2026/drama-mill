@@ -7,6 +7,7 @@
             <div class="prod-section-bar">
               <span class="dim" style="font-size:12px">{{ sbs.length }} 个镜头</span>
               <span class="tag mono">{{ shotVidCount }}/{{ sbs.length }} 已生成</span>
+              <CostEstimateLine :count="batchEstimateCount" :duration="batchEstimateDuration" :model="batchEstimateModel" :config-id="batchEstimateConfigId" label="批量预估" />
               <div class="ml-auto flex gap-1">
                 <button class="btn btn-sm" :disabled="videoPromptBatch.running || !sbs.length" @click="batchVideoPrompts">
                   <Loader2 v-if="videoPromptBatch.running" :size="11" class="animate-spin" />
@@ -51,6 +52,7 @@
 
 <script setup>
 import { EPISODE_WB } from '~/composables/episode/workbench-context'
+import CostEstimateLine from '~/components/episode/CostEstimateLine.vue'
 import VideoSide from './VideoSide.vue'
 import VideoTaskListPanel from './VideoTaskListPanel.vue'
 import { Loader2 } from 'lucide-vue-next'
@@ -60,8 +62,15 @@ const {
   prodTab, sbs, shotVidCount, videoPromptBatch, batchVideoPrompts,
   selectedSbIds, vpFailedItems, retryFailedVideoPrompts, batchVideos,
   videoTaskFailedCount, retryFailedVideos, lockedVideoConfigLabel, sbSplit,
-  doBreakdown,
+  doBreakdown, hasVid, isPendingVideo, videoModel, videoDuration, videoModelOptions,
+  ownerConfigId, bareModelName,
 } = wb
+
+// U6 批量预估：口径与 batchVideos 一致（未出片且不在生成中），金额计算全在子组件/composable 内
+const batchEstimateCount = computed(() => sbs.value.filter(s => !hasVid(s) && !isPendingVideo(s.id)).length)
+const batchEstimateDuration = computed(() => Number(videoDuration.value || 5))
+const batchEstimateModel = computed(() => bareModelName(videoModel.value) || '')
+const batchEstimateConfigId = computed(() => ownerConfigId(videoModelOptions.value, videoModel.value) || undefined)
 </script>
 
 <style scoped src="~/assets/styles/episode/episode.base.css"></style>

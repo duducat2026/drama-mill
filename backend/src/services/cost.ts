@@ -19,21 +19,31 @@
 /**
  * AI 成本核算服务 — 每次模型调用落一条 usage_records，按刊例价计价
  * 价格单位：token 类 元/百万Token；image 元/张；video_second 元/秒（均为 CNY）
- * 查价优先级见 cost-price-lookup：用户级模型价 → 平台刊例价
+ * 查价优先级见 cost-price-lookup：个人用户级模型价 → 平台刊例价；团队仅使用平台目录价
  */
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { now } from '../utils/response.js'
 import { lookupPrice, type PriceRow } from './cost-price-lookup.js'
+import { pricingUserId, resolveWorkspaceAttribution } from './workspace-attribution.js'
 
 export type { PriceRow }
 
 interface UsageContext {
   userId?: number | null
+  workspaceId?: number | null
   dramaId?: number | null
   episodeId?: number | null
   configId?: number | null
+  openJobId?: number | null
+  apiKeyId?: number | null
   detail?: string
+}
+
+/** 用量归属与查价身份：项目继承工作室，无项目调用归个人工作室。 */
+async function resolveUsageScope(ctx: UsageContext) {
+  const attribution = await resolveWorkspaceAttribution(ctx)
+  return { workspaceId: attribution.workspaceId, priceUserId: pricingUserId(attribution, ctx.userId) }
 }
 
 /** 文本调用计价：元/百万Token */
@@ -75,10 +85,12 @@ export async function recordTextUsage(
 ) {
   try {
     if (!inputTokens && !outputTokens) return
-    const price = await lookupPrice(provider, model, ctx.userId)
+    const scope = await resolveUsageScope(ctx)
+    const price = await lookupPrice(provider, model, scope.priceUserId)
     const { cost, missing } = priceTokens(price, inputTokens, outputTokens)
     await db.insert(schema.usageRecords).values({
       userId: ctx.userId ?? null,
+      workspaceId: scope.workspaceId,
       dramaId: ctx.dramaId ?? null,
       episodeId: ctx.episodeId ?? null,
       configId: ctx.configId ?? null,
@@ -100,11 +112,13 @@ export async function recordTextUsage(
 /** 记录一次图片生成（完成时计 1 张） */
 export async function recordImageUsage(provider: string, model: string, ctx: UsageContext = {}) {
   try {
-    const price = await lookupPrice(provider, model, ctx.userId)
+    const scope = await resolveUsageScope(ctx)
+    const price = await lookupPrice(provider, model, scope.priceUserId)
     const missing = !price || price.billingType !== 'image'
     const cost = missing ? 0 : (price!.unitPrice || 0)
     await db.insert(schema.usageRecords).values({
       userId: ctx.userId ?? null,
+      workspaceId: scope.workspaceId,
       dramaId: ctx.dramaId ?? null,
       episodeId: ctx.episodeId ?? null,
       configId: ctx.configId ?? null,
@@ -114,6 +128,8 @@ export async function recordImageUsage(provider: string, model: string, ctx: Usa
       imageCount: 1,
       cost,
       priceMissing: missing,
+      openJobId: ctx.openJobId ?? null,
+      apiKeyId: ctx.apiKeyId ?? null,
       detail: ctx.detail || null,
       createdAt: now(),
     })
@@ -125,11 +141,13 @@ export async function recordImageUsage(provider: string, model: string, ctx: Usa
 /** 记录一次视频生成（按请求时长秒数计价） */
 export async function recordVideoUsage(provider: string, model: string, seconds: number, ctx: UsageContext = {}) {
   try {
-    const price = await lookupPrice(provider, model, ctx.userId)
+    const scope = await resolveUsageScope(ctx)
+    const price = await lookupPrice(provider, model, scope.priceUserId)
     const missing = !price || price.billingType !== 'video_second'
     const cost = missing ? 0 : (price!.unitPrice || 0) * (seconds || 0)
     await db.insert(schema.usageRecords).values({
       userId: ctx.userId ?? null,
+      workspaceId: scope.workspaceId,
       dramaId: ctx.dramaId ?? null,
       episodeId: ctx.episodeId ?? null,
       configId: ctx.configId ?? null,
@@ -139,11 +157,40 @@ export async function recordVideoUsage(provider: string, model: string, seconds:
       videoSeconds: seconds || null,
       cost,
       priceMissing: missing,
+      openJobId: ctx.openJobId ?? null,
+      apiKeyId: ctx.apiKeyId ?? null,
       detail: ctx.detail || null,
       createdAt: now(),
     })
   } catch (err) {
     console.warn('[cost] 视频用量记录失败:', (err as Error).message)
+  }
+}
+
+/** 记录一次 TTS 合成（U3）：billing_type='char' 时 cost = 千字符单价 × 字数 ÷ 1000，价缺照记 price_missing */
+export async function recordTtsUsage(provider: string, model: string, chars: number, ctx: UsageContext = {}) {
+  try {
+    const scope = await resolveUsageScope(ctx)
+    const price = await lookupPrice(provider, model, scope.priceUserId)
+    const missing = !price || price.billingType !== 'char'
+    const cost = missing ? 0 : (price!.unitPrice || 0) * (chars || 0) / 1000
+    await db.insert(schema.usageRecords).values({
+      userId: ctx.userId ?? null,
+      workspaceId: scope.workspaceId,
+      dramaId: ctx.dramaId ?? null,
+      episodeId: ctx.episodeId ?? null,
+      configId: ctx.configId ?? null,
+      serviceType: 'tts',
+      provider,
+      model,
+      charCount: chars || null,
+      cost,
+      priceMissing: missing,
+      detail: ctx.detail || null,
+      createdAt: now(),
+    })
+  } catch (err) {
+    console.warn('[cost] TTS 用量记录失败:', (err as Error).message)
   }
 }
 
@@ -164,24 +211,26 @@ export async function recordTextUsageFromResult(
   await recordTextUsage(meta.provider, actualModel, usage.inputTokens, usage.outputTokens, ctx)
 }
 
-/** 聚合成本：按 user/drama/episode 分组汇总 + 明细（汇总下推 SQL 聚合，不将全表载入 Node） */
-export async function aggregateCosts(opts: { userId?: number; dramaId?: number; episodeId?: number; limit?: number; dramaIds?: Set<number> | null } = {}) {
+/** 聚合成本：按 user/workspace/drama/episode 分组汇总 + 明细（汇总下推 SQL 聚合，不将全表载入 Node） */
+export async function aggregateCosts(opts: { userId?: number; workspaceId?: number; dramaId?: number; episodeId?: number; limit?: number; dramaIds?: Set<number> | null; includeUnattributed?: boolean } = {}) {
   // 过滤条件下推 SQL（利用 idx_usage_records_user_id / drama_id / episode_id 索引）
   const conds = []
   if (opts.userId) conds.push(eq(schema.usageRecords.userId, opts.userId))
+  if (opts.workspaceId) conds.push(eq(schema.usageRecords.workspaceId, opts.workspaceId))
   if (opts.dramaId) conds.push(eq(schema.usageRecords.dramaId, opts.dramaId))
   if (opts.episodeId) conds.push(eq(schema.usageRecords.episodeId, opts.episodeId))
-  // dramaIds 集合（按项目名检索得到）下推为 IN；空集合直接返回零结果
+  // dramaIds 下推为 IN；管理者可额外查看工作室内无项目用量，空集合不得回退全表
   if (opts.dramaIds) {
     const ids = [...opts.dramaIds]
-    if (!ids.length) return emptyAggregateResult()
-    conds.push(inArray(schema.usageRecords.dramaId, ids))
+    if (!ids.length && !opts.includeUnattributed) return emptyAggregateResult()
+    const projectCond = ids.length ? inArray(schema.usageRecords.dramaId, ids) : sql`1 = 0`
+    conds.push(opts.includeUnattributed ? or(projectCond, isNull(schema.usageRecords.dramaId)) : projectCond)
   }
   const where = conds.length ? and(...conds) : undefined
 
   const U = schema.usageRecords
   const detailCols = {
-    id: U.id, userId: U.userId, dramaId: U.dramaId,
+    id: U.id, userId: U.userId, workspaceId: U.workspaceId, dramaId: U.dramaId,
     episodeId: U.episodeId, serviceType: U.serviceType,
     provider: U.provider, model: U.model,
     cost: U.cost, priceMissing: U.priceMissing,

@@ -49,7 +49,7 @@
             <td>{{ r.provider }}</td>
             <td><div class="admin-cell-text">{{ r.model }}</div></td>
             <td><div class="admin-cell-text">{{ r.base_url }}</div></td>
-            <td style="font-family:monospace;font-size:11.5px">{{ r.api_key }}</td>
+            <td style="font-family:monospace;font-size:11.5px">{{ r.api_key_masked }}</td>
             <td><span class="admin-tag" :class="r.is_active ? 'admin-tag-green' : 'admin-tag-red'">{{ r.is_active ? '启用' : '停用' }}</span></td>
             <td>{{ r.username || '-' }}</td>
             <td>{{ fmt(r.updated_at) }}</td>

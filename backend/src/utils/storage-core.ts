@@ -19,9 +19,11 @@ const CATEGORY_DIRS: Record<string, string> = {
   videos: process.env.VIDEO_PATH || path.join(STORAGE_ROOT, 'videos'),    // 视频片段（镜头生成产物）
   merged: process.env.MERGED_PATH || path.join(STORAGE_ROOT, 'merged'),   // 拼接成片
   uploads: process.env.UPLOAD_PATH || path.join(STORAGE_ROOT, 'uploads'), // 上传素材/原文留档
+  audio: process.env.AUDIO_PATH || path.join(STORAGE_ROOT, 'audio'),      // U3 配音样音/音色试听样本
+  temp: process.env.TEMP_PATH || path.join(STORAGE_ROOT, 'temp'),        // SRT 与过程文件（static/temp 路径解析同根）
 }
 
-/** 分类子目录对应的实际存储根；未分类目录回退 STORAGE_ROOT（兼容 temp 等） */
+/** 分类子目录对应的实际存储根；未分类目录回退 STORAGE_ROOT */
 export function categoryDir(subDir: string): string {
   return CATEGORY_DIRS[subDir] || path.join(STORAGE_ROOT, subDir)
 }
@@ -51,18 +53,18 @@ export function getStorageRoot(): string {
   return STORAGE_ROOT
 }
 
-/** 回收剧集存储目录：删除三个内容分类下的 `{user_id}/{drama_id}/`（供硬删入口接入；软删不触发） */
+/** 回收剧集存储目录：删除四个内容分类下的 `{user_id}/{drama_id}/`（供硬删入口接入；软删不触发） */
 export function removeDramaStorage(userId: number | null | undefined, dramaId: number | null | undefined): void {
   if (dramaId == null) return
-  for (const category of ['images', 'videos', 'merged']) {
+  for (const category of ['images', 'videos', 'merged', 'audio']) {
     const dir = buildAssetDir(category, userId, dramaId)
     fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 
-/** 回收用户存储目录：三个内容分类下的 `{user_id}/` 及 `uploads/{user_id}/`（供用户注销接入） */
+/** 回收用户存储目录：内容分类下的 `{user_id}/` 及 `uploads/{user_id}/`（供用户注销接入） */
 export function removeUserStorage(userId: number): void {
-  for (const category of ['images', 'videos', 'merged', 'uploads']) {
+  for (const category of ['images', 'videos', 'merged', 'uploads', 'audio']) {
     const dir = path.join(categoryDir(category), String(userId))
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -108,6 +110,13 @@ export function resolveStaticFile(reqPath: string): { abs: string; contentType: 
     return null
   }
   return { abs, contentType: extToContentType(path.extname(abs).toLowerCase()) }
+}
+
+/** /static/* 的工作室公开白名单：仅系统官方素材；分类根仍支持外挂目录。 */
+export function isOfficialStaticPath(reqPath: string): boolean {
+  const rel = reqPath.replace(/^\/+/, '')
+  if (!rel.startsWith('static/official/')) return false
+  return !rel.split('/').some(segment => !segment || segment === '.' || segment === '..' || segment.includes('\\'))
 }
 
 /** 本地存储文件大小（字节）；路径为空/文件不存在时返回 null（前端据此不展示） */
@@ -166,6 +175,7 @@ export function extToContentType(ext: string): string {
     '.txt': 'text/plain; charset=utf-8',
     '.md': 'text/plain; charset=utf-8',
     '.docx': 'application/octet-stream',
+    '.srt': 'application/x-subrip; charset=utf-8',
   }
   return map[ext] || 'application/octet-stream'
 }

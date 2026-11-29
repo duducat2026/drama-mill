@@ -11,7 +11,7 @@ const episodeView = episodeViewSource()
 test('user-side merge delete: backend route, frontend api and episode view wiring', () => {
   // 后端：DELETE 接口 + 归属校验 + 拼接中拦截 + 软删 + 物理文件清理 + 剧集引用解除
   assert.match(mergeRoute, /app\.delete\('\/episodes\/:id\/merges\/:mergeId'/)
-  assert.match(mergeRoute, /getEpisodeOwned\(episodeId, user\)/)
+  assert.match(mergeRoute, /getEpisodeForActor\(projectActor\(c\), episodeId, 'edit'\)/)
   assert.match(mergeRoute, /拼接进行中，请完成后再删除/)
   assert.match(mergeRoute, /deletedAt: now\(\)/)
   assert.match(mergeRoute, /posterPathFor\(merge\.mergedUrl\)/)

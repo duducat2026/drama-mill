@@ -28,6 +28,7 @@
     <main class="main">
       <ScriptPanel v-if="panel === 'script'" />
       <ProductionPanel v-else-if="panel === 'production'" />
+      <OverseasPanel v-else-if="panel === 'overseas'" :ep-id="epId" />
       <ExportPanel v-else />
       <TaskDrawer />
       <StepBubbleNav />
@@ -55,6 +56,7 @@ import EpisodeSidebar from './episode/EpisodeSidebar.vue'
 import ScriptPanel from './episode/panels/ScriptPanel.vue'
 import ProductionPanel from './episode/panels/ProductionPanel.vue'
 import ExportPanel from './episode/panels/ExportPanel.vue'
+import OverseasPanel from '~/components/episode/OverseasPanel.vue'
 import TaskDrawer from './episode/drawers/TaskDrawer.vue'
 import StepBubbleNav from './episode/nav/StepBubbleNav.vue'
 import AssetDetailDialog from './episode/dialogs/AssetDetailDialog.vue'
@@ -68,7 +70,7 @@ import { Loader2 } from 'lucide-vue-next'
 const wb = useEpisodeWorkbench()
 provide(EPISODE_WB, wb)
 const {
-  drama, panel,
+  drama, panel, epId,
 } = wb
 </script>
 

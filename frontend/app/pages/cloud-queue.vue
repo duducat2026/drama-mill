@@ -38,7 +38,7 @@
     </div>
 
     <div v-if="data?.generated_at" class="cq-footer">
-      更新于 {{ fmtTime(data.generated_at) }} · 本地在途仅统计你的任务<template v-if="data?.config"> · 查询配置：{{ data.config.name }}（{{ data.config.api_key }}）<template v-if="modelSummary"> · 模型：{{ modelSummary }}</template></template>
+      更新于 {{ fmtTime(data.generated_at) }} · 本地在途仅统计你的任务<template v-if="data?.config"> · 查询配置：{{ data.config.name }}（{{ data.config.api_key_masked }}）<template v-if="modelSummary"> · 模型：{{ modelSummary }}</template></template>
     </div>
   </div>
 </template>

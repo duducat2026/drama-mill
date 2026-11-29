@@ -67,6 +67,12 @@ export const RULES: Rule[] = [
     test: /invalid[_\s-]?api[_\s-]?key|incorrect api key|authentication|unauthorized|no api key provided|key.*(invalid|expired|not.*found)|鉴权失败|无效的?密钥|signature.*(expired|invalid)/i,
   },
   {
+    kind: 'balance',
+    summary: '目标模型/服务未在套餐内购买，上游拒绝了调用',
+    hint: '连通性测试通过不代表该模型可用：配音（TTS）等部分模型需在服务商控制台单独购买或开通，开通后重新发起一次测试。',
+    test: /unpurchased|not\s+(?:been\s+)?(?:purchased|subscribed|activated)|have(?:n'?t| not)\s+bought/i,
+  },
+  {
     kind: 'auth',
     summary: '该 Key 无此模型的调用权限（上游返回 403 权限错误）',
     hint: '在服务商侧为该 Key 开通目标模型的权限，或把「模型」列表首个模型换成已开通的名称后重试。',
@@ -124,9 +130,13 @@ export function providerHint(serviceType?: string | null, provider?: string | nu
   if (p === 'openai') {
     if (serviceType === 'image') return ' 图片测试会 POST {Base URL}/v1/images/generations。'
     if (serviceType === 'text') return ' 文本测试会 POST {Base URL}/v1/chat/completions。'
+    if (serviceType === 'tts') return ' 配音测试会 POST {Base URL}/v1/audio/speech（响应为音频字节流），模型需是 gpt-4o-mini-tts / tts-1 系。'
     return ' 服务商为 openai 时，网关必须实现对应的 OpenAI 官方端点。'
   }
   if (p === 'dashscope' && serviceType === 'text') return ' 百炼文本走 OpenAI 兼容模式，Base URL 需以 /compatible-mode/v1 结尾。'
+  if ((p === 'dashscope' || p === 'token-plan') && serviceType === 'tts') {
+    return ' 配音走同步端点 {站点根}/api/v1/services/aigc/multimodal-generation/generation，模型需为 qwen-tts / cosyvoice 系；套餐 Key 只能打套餐站点，与按量付费 Key 不通用。'
+  }
   if (p === 'token-plan') {
     // 套餐 Key（sk-sp-）与按量付费的 Key / Base URL 完全隔离，混用是这里最常见的坑
     // 套餐只开放文本与视频：图片服务走按量付费 dashscope，不会进到本分支

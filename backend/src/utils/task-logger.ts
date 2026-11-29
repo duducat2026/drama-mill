@@ -22,6 +22,8 @@
  * 防止 API key、base64 图像之类的敏感或超大内容原样进日志（开源部署常接日志采集）。
  */
 
+import { isPromptKey, promptMetadata } from './prompt-metadata.js'
+
 type LogLevel = 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS'
 
 // ANSI 色码表：INFO 青色、SUCCESS 绿色、WARN 黄色、ERROR 红色，payload 单独蓝色
@@ -87,25 +89,39 @@ const MASKED_EXACT = [
   'authorization', 'api_key', 'apikey', 'apiKey', 'token', 'access_token',
   'api-key', 'x-goog-api-key', 'secret', 'password',
 ]
-const MASKED_HINTS = ['authorization', 'token', 'apikey', 'api_key', 'api-key', 'secret', 'password']
+const MASKED_HINTS = ['authorization', 'token', 'apikey', 'api_key', 'api-key', 'secret', 'password', 'notifyaddress']
 // 命中即头尾截断的 base64/大载荷字段关键字
 const BLOB_HINTS = ['base64', 'audiohex', 'inline']
 
-/** 深度清洗对象：凭证字段打码、URL 字段去 key、base64 类大字段截断 */
-function sanitizeValue(value: unknown): unknown {
+/** 深度清洗对象：凭证字段打码、提示词只留摘要、URL 字段去 key、base64 类大字段截断 */
+export function sanitizeValue(value: unknown): unknown {
   if (value === null || typeof value !== 'object') {
     return typeof value === 'string' ? trimLong(value) : value
   }
   if (Array.isArray(value)) return value.map(sanitizeValue)
 
+  const record = value as Record<string, unknown>
+  const blockType = typeof record.type === 'string' ? record.type.toLowerCase() : ''
+  const source = (blockType === 'text' || blockType === 'input_text') && typeof record.text === 'string'
+    ? { ...record, text: promptMetadata(record.text) }
+    : record
+
   const cleaned: Record<string, unknown> = {}
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, raw] of Object.entries(source)) {
     const lower = key.toLowerCase()
     // 忽略分隔符归一化：x-goog-api-key → xgoogapikey，统一命中 apikey 类关键字
     const compact = lower.replace(/[-_\s]/g, '')
     if (MASKED_EXACT.includes(key) || MASKED_EXACT.includes(lower)
       || MASKED_HINTS.some(hint => compact.includes(hint.replace(/[-_\s]/g, '')))) {
       cleaned[key] = '***'
+      continue
+    }
+    if (isPromptKey(key) && typeof raw === 'string') {
+      cleaned[key] = promptMetadata(raw)
+      continue
+    }
+    if (lower === 'content' && typeof raw === 'string') {
+      cleaned[key] = promptMetadata(raw)
       continue
     }
     if (typeof raw === 'string') {

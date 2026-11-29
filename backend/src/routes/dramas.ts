@@ -26,7 +26,8 @@ import { and, desc, eq, inArray, isNull, like, sql } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { created, now, success } from '../utils/response.js'
 import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
-import { getDramaOwned } from '../services/ownership.js'
+import { accessibleDramaIds, getProjectForActor, grantFullProjectToCreator, noProjectsCondition, projectAccessForDramas } from '../services/project-access.js'
+import { projectActor, workspacesEnabled } from '../utils/workspace-scope.js'
 import { countByDrama, normalizeMetadata } from './dramas-shared.js'
 
 const app = new Hono()
@@ -48,10 +49,13 @@ app.post('/', async (c) => {
     metadata: normalizeMetadata(body.metadata),
     status: 'draft',
     userId: user.id,
+    workspaceId: c.get('workspace')?.id,
     createdAt: stamp,
     updatedAt: stamp,
   })
   const newId = Number((inserted as any)[0]?.insertId ?? (inserted as any).insertId)
+  const workspace = c.get('workspace')
+  if (workspace?.type === 'team') await grantFullProjectToCreator(newId, workspace.id, user.id)
 
   const [row] = await db.select().from(schema.dramas).where(eq(schema.dramas.id, newId))
   return created(c, toSnakeCase(row))
@@ -66,7 +70,14 @@ app.get('/', async (c) => {
   const page = Number(c.req.query('page') || 1)
   const pageSize = Number(c.req.query('page_size') || 20)
 
-  const conds: any[] = [isNull(schema.dramas.deletedAt), eq(schema.dramas.userId, user.id)]
+  const conds: any[] = [isNull(schema.dramas.deletedAt)]
+  if (workspacesEnabled()) {
+    conds.push(eq(schema.dramas.workspaceId, c.get('workspace').id))
+    const accessible = await accessibleDramaIds(projectActor(c))
+    if (accessible) conds.push(accessible.size ? inArray(schema.dramas.id, [...accessible]) : noProjectsCondition())
+  } else {
+    conds.push(eq(schema.dramas.userId, user.id))
+  }
   if (statusParam) {
     const values = String(statusParam).split(',').map(s => s.trim()).filter(Boolean)
     conds.push(values.length > 1 ? inArray(schema.dramas.status, values) : eq(schema.dramas.status, values[0]))
@@ -90,10 +101,11 @@ app.get('/', async (c) => {
   // 当页项目一次聚合三张子表计数（3 条 COUNT GROUP BY 取代逐项 3N 次查询）
   // chars/scenes 不过滤 deleted_at，沿用旧版逐项查询的口径
   const dramaIds = items.map(d => d.id)
-  const [epAgg, charAgg, sceneAgg] = await Promise.all([
+  const [epAgg, charAgg, sceneAgg, access] = await Promise.all([
     countByDrama(schema.episodes, dramaIds, true),
     countByDrama(schema.characters, dramaIds, false),
     countByDrama(schema.scenes, dramaIds, false),
+    projectAccessForDramas(projectActor(c), dramaIds),
   ])
 
   const list = items.map(drama => ({
@@ -103,6 +115,7 @@ app.get('/', async (c) => {
     episode_count: epAgg.get(drama.id) || 0,
     character_count: charAgg.get(drama.id) || 0,
     scene_count: sceneAgg.get(drama.id) || 0,
+    access: access.get(drama.id),
   }))
 
   return success(c, {
@@ -120,10 +133,18 @@ app.get('/', async (c) => {
 // GROUP BY 下推，一次拿齐分组计数与总数，不再拉全表回 Node 统计
 app.get('/stats', async (c) => {
   const user = c.get('user')
+  const conds: any[] = [isNull(schema.dramas.deletedAt)]
+  if (workspacesEnabled()) {
+    conds.push(eq(schema.dramas.workspaceId, c.get('workspace').id))
+    const accessible = await accessibleDramaIds(projectActor(c))
+    if (accessible) conds.push(accessible.size ? inArray(schema.dramas.id, [...accessible]) : noProjectsCondition())
+  } else {
+    conds.push(eq(schema.dramas.userId, user.id))
+  }
   const rows = await db
     .select({ status: schema.dramas.status, count: sql<number>`COUNT(*)` })
     .from(schema.dramas)
-    .where(and(isNull(schema.dramas.deletedAt), eq(schema.dramas.userId, user.id)))
+    .where(and(...conds))
     .groupBy(schema.dramas.status)
 
   const byStatus = rows.map(r => ({ status: r.status || 'draft', count: Number(r.count) }))
@@ -138,7 +159,7 @@ app.get('/stats', async (c) => {
 app.get('/:id', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const drama = await getDramaOwned(id, user)
+  const drama = await getProjectForActor(projectActor(c), id, 'view')
 
   if (c.req.query('summary') === '1') {
     const eps = await db.select({
@@ -208,7 +229,7 @@ app.get('/:id', async (c) => {
 app.put('/:id', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getDramaOwned(id, user)
+  await getProjectForActor(projectActor(c), id, 'edit')
   const body = await c.req.json()
 
   const updates: Record<string, any> = { updatedAt: now() }
@@ -229,7 +250,7 @@ app.put('/:id', async (c) => {
 app.delete('/:id', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getDramaOwned(id, user)
+  await getProjectForActor(projectActor(c), id, 'manage')
   await db.update(schema.dramas).set({ deletedAt: now() }).where(eq(schema.dramas.id, id))
   return success(c)
 })

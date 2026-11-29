@@ -50,7 +50,11 @@ test('auth routes and middleware guard all api paths', () => {
 
 test('audit middleware masks sensitive fields', () => {
   assert.match(auditMiddleware, /SENSITIVE_KEY/)
-  assert.match(auditMiddleware, /parsed\[key\] = '\*\*\*'/)
+  assert.match(auditMiddleware, /TEXT_KEY/)
+  assert.match(auditMiddleware, /authorization.*notify_\?address/)
+  assert.match(auditMiddleware, /else if \(isPromptKey\(key\)\)/)
+  assert.match(auditMiddleware, /promptMetadata\(item\)/)
+  assert.match(auditMiddleware, /redactValue\(item, depth \+ 1\)/)
 })
 
 test('stage timings record per-stage duration and episode total', () => {

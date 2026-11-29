@@ -18,6 +18,7 @@
 
 // 顺序自动化生产 / 批量生产 / 视频合并 API（经门面 ~/composables/useApi 汇总导出）
 import { api, BASE, authHeaders, redirectToLogin } from './core'
+import type { LanguageSelection } from '~/utils/languages'
 
 // 顺序自动化生产编排（启动/暂停/继续/状态）
 export const productionAPI = {
@@ -59,7 +60,21 @@ export const productionBatchAPI = {
   rateConfig: () => api.get<any>('/production-batch/rate-config'),
 }
 export const mergeAPI = {
-  merge: (epId: number, storyboardIds?: number[]) => api.post(`/merge/episodes/${epId}/merge`, storyboardIds?.length ? { storyboard_ids: storyboardIds } : {}),
+  /** U3：effects 透传配音/BGM/字幕后阶段选项（全 off 时后端不追加任何处理） */
+  merge: (epId: number, storyboardIds?: number[], effects?: { audio?: { mode: 'off' | 'dub'; bgm_path?: string; bgm_volume?: number; dub_lang?: LanguageSelection }; subtitle?: 'none' | 'hard' | 'soft'; subtitle_lang?: LanguageSelection }) => {
+    const body: Record<string, any> = {}
+    if (storyboardIds?.length) body.storyboard_ids = storyboardIds
+    if (effects?.audio && (effects.audio.mode !== 'off' || effects.audio.bgm_path)) {
+      body.audio = { ...effects.audio }
+      if (effects.audio.dub_lang && effects.audio.dub_lang !== 'source') body.dub_lang = effects.audio.dub_lang
+      else delete body.audio.dub_lang
+    }
+    if (effects?.subtitle && effects.subtitle !== 'none') {
+      body.subtitle = effects.subtitle
+      if (effects.subtitle_lang && effects.subtitle_lang !== 'source') body.subtitle_lang = effects.subtitle_lang
+    }
+    return api.post(`/merge/episodes/${epId}/merge`, body)
+  },
   status: (epId: number) => api.get(`/merge/episodes/${epId}/merge`),
   list: (epId: number) => api.get<any[]>(`/merge/episodes/${epId}/merges`),
   remove: (epId: number, mergeId: number) => api.del(`/merge/episodes/${epId}/merges/${mergeId}`),

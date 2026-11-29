@@ -1,7 +1,7 @@
 /* Drama Mill — episode 工作台样式（自 episode.workbench.css 按组件归属机械拆分）
    AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com> */
 
-.studio { 
+.studio {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -15,12 +15,12 @@
   --sel-text: #4240b0;
   --sel-glow: rgba(88, 86, 214, 0.16);
 }
-.main { 
+.main {
   background: var(--surface-raised);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
 }
-.studio-body { 
+.studio-body {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   gap: 8px;

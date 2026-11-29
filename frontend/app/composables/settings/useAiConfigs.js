@@ -4,7 +4,7 @@
  * 通过 useSettingsPage 门面共享给配置编辑器与生成测试逻辑（cfgs / serviceMeta 等被它们复用）。
  */
 import { toast } from 'vue-sonner'
-import { Cpu, Palette, Star, FileText, Image, Video } from 'lucide-vue-next'
+import { Cpu, Palette, Star, FileText, Image, Video, AudioLines } from 'lucide-vue-next'
 import { aiConfigAPI } from '~/composables/useApi'
 
 // Model Router 按能力分协议（文本 OpenAI Chat 兼容、图片/视频 DashScope 兼容体，均在 /v1 下），
@@ -69,6 +69,27 @@ export const providerPresets = {
       hint: `${MODEL_ROUTER_HINT} t2v/i2v/r2v 三种模式的素材要求互斥，提交前会按任务素材形态自动换成兼容模型。`,
     },
   },
+  // U3 配音：三厂商白名单镜像后端 officialProviders.tts（model-router 无 TTS 不入表）
+  tts: {
+    dashscope: {
+      label: '百炼 DashScope',
+      baseUrl: 'https://dashscope.aliyuncs.com/api/v1',
+      models: ['qwen-tts', 'qwen-tts-latest', 'cosyvoice-v2'],
+      hint: '走同步端点 multimodal-generation/generation，按字符计费；音色 ID（Serena/Cherry 等）在「音色库」维护。',
+    },
+    openai: {
+      label: 'OpenAI 官方',
+      baseUrl: 'https://api.openai.com',
+      models: ['gpt-4o-mini-tts', 'tts-1'],
+      hint: 'POST /v1/audio/speech 直接回音频字节流；音色 ID（alloy/echo 等）在「音色库」维护。',
+    },
+    'token-plan': {
+      label: '百炼 Token Plan',
+      baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com',
+      models: ['qwen-audio-3.0-tts-plus', 'qwen-tts'],
+      hint: `${TOKEN_PLAN_HINT} 配音走 {站点根}/api/v1/services/aigc/multimodal-generation/generation；套餐未收录的 TTS 模型会回 404/AccessDenied.Unpurchased，需先在套餐页开通对应模型。`,
+    },
+  },
 }
 
 export function useAiConfigs() {
@@ -86,17 +107,23 @@ export function useAiConfigs() {
     text: ['gemini', 'openai', 'volcengine', 'dashscope', 'token-plan', 'model-router'],
     image: ['gemini', 'openai', 'volcengine', 'dashscope', 'model-router'],
     video: ['volcengine', 'minimax', 'dashscope', 'token-plan', 'model-router'],
+    tts: ['dashscope', 'openai', 'token-plan'],
   }
-  const serviceTypes = [{ type: 'text', label: '文本' }, { type: 'image', label: '图片' }, { type: 'video', label: '视频' }]
-  const serviceIcons = { text: FileText, image: Image, video: Video }
+  const serviceTypes = [{ type: 'text', label: '文本' }, { type: 'image', label: '图片' }, { type: 'video', label: '视频' }, { type: 'tts', label: '配音' }]
+  const serviceIcons = { text: FileText, image: Image, video: Video, tts: AudioLines }
   const serviceMeta = {
     text: { label: '文本', desc: '剧本改写、角色场景提取、分镜拆解等 Agent 文本能力' },
     image: { label: '图片', desc: '角色图、场景图与镜头图等静态图像生成' },
     video: { label: '视频', desc: '镜头视频直出生成，默认 wan 系列' },
+    tts: { label: '配音', desc: '台词语音合成（按字符计价），配合音色库与智能字幕使用' },
   }
   const validServiceType = type => serviceTypes.some(st => st.type === type)
   const serviceTab = computed(() => validServiceType(route.query.service) ? route.query.service : 'text')
   const activeServiceTypes = computed(() => serviceTypes.filter(st => st.type === serviceTab.value))
+  const cfgCanManage = computed(() => {
+    const rows = byType(serviceTab.value)
+    return rows.length ? rows.every(c => c.can_manage !== false) : null
+  })
   const cfgServiceType = computed(() => validServiceType(route.params.serviceType) ? route.params.serviceType : 'text')
   // 服务商下拉按当前服务类型过滤，与模板 pill（presetsByType）口径保持一致
   const providerSelectOptions = computed(() => (providersByType[cfgServiceType.value] || providers).map(p => ({ label: p, value: p })))
@@ -123,12 +150,8 @@ export function useAiConfigs() {
 
   function byType(t) { return cfgs.value.filter(c => c.service_type === t) }
   function countActive(t) { return byType(t).filter(c => c.is_active).length }
-  /** 列表行内的密钥掩码（与后端 maskApiKey 同规则），只用于区分多份配置 */
-  function maskKey(k) {
-    const s = String(k || '')
-    if (!s) return ''
-    return s.length <= 8 ? '****' : `${s.slice(0, 4)}****${s.slice(-4)}`
-  }
+  function hasConfiguredKey(c) { return c.has_api_key === true || (c.has_api_key == null && !!c.api_key_masked) }
+  function canManageCfg(c) { return c.can_manage !== false }
   function copyText(val, okMsg = '已复制') {
     if (!val) return
     navigator.clipboard?.writeText(String(val)).then(() => toast.success(okMsg)).catch(() => toast.error('复制失败，请手动选取'))
@@ -184,9 +207,9 @@ export function useAiConfigs() {
     cfgs, cfgListLoading, cfgListError,
     providers, providerSelectOptions, serviceTypes, serviceIcons, serviceMeta,
     providerPresets, MODEL_ROUTER_HINT, TOKEN_PLAN_HINT, TOKEN_PLAN_MODEL_HINT, validServiceType,
-    serviceTab, activeServiceTypes, cfgServiceType,
+    serviceTab, activeServiceTypes, cfgServiceType, cfgCanManage,
     selectServiceTab, onServiceTabKeydown, backToConfigs,
-    byType, countActive, maskKey, copyText,
+    byType, countActive, hasConfiguredKey, canManageCfg, copyText,
     isDefaultModel, setDefaultModel, toggleCfg, delCfg, startAddCfg, startEditCfg,
     loadCfgs,
   }

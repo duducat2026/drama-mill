@@ -35,6 +35,8 @@ export const mysqlSchemaContentStatements: string[] = [
     tags TEXT,
     metadata TEXT,
     user_id INT,
+    workspace_id INT,
+    access_version INT NOT NULL DEFAULT 1,
     created_at VARCHAR(64) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     deleted_at VARCHAR(64),
@@ -56,6 +58,8 @@ export const mysqlSchemaContentStatements: string[] = [
     image_config_id INT,
     video_config_id INT,
     resolution VARCHAR(16) DEFAULT '720p',
+    edit_config_json JSON,
+    remake_config_json JSON,
     created_at VARCHAR(64) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     deleted_at VARCHAR(64),
@@ -65,6 +69,7 @@ export const mysqlSchemaContentStatements: string[] = [
   `CREATE TABLE IF NOT EXISTS characters (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     drama_id INT NOT NULL,
+    workspace_id INT,
     name TEXT NOT NULL,
     role TEXT,
     description TEXT,
@@ -86,6 +91,7 @@ export const mysqlSchemaContentStatements: string[] = [
   `CREATE TABLE IF NOT EXISTS scenes (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     drama_id INT NOT NULL,
+    workspace_id INT,
     episode_id INT,
     location TEXT NOT NULL,
     time VARCHAR(64) NOT NULL,
@@ -116,6 +122,11 @@ export const mysqlSchemaContentStatements: string[] = [
     movement TEXT,
     result TEXT,
     atmosphere TEXT,
+    composition VARCHAR(64),
+    lighting VARCHAR(64),
+    negative_prompt TEXT,
+    prompt_extend TINYINT NOT NULL DEFAULT 0,
+    extended_prompt TEXT,
     image_prompt TEXT,
     video_prompt TEXT,
     bgm_prompt TEXT,
@@ -192,6 +203,7 @@ export const mysqlSchemaContentStatements: string[] = [
     split_info TEXT,
     split_template_id INT,
     user_id INT,
+    workspace_id INT,
     created_at VARCHAR(64) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     deleted_at VARCHAR(64),
@@ -212,8 +224,34 @@ export const mysqlSchemaContentStatements: string[] = [
     sort_order INT DEFAULT 0,
     is_active TINYINT(1) DEFAULT 1,
     user_id INT,
+    workspace_id INT,
     created_at VARCHAR(64) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     UNIQUE KEY uk_novel_split_templates_value_user (value, user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  // U1 对话式创作 Agent：会话头 + 消息（产物挂会话，显式执行才建资产）
+  `CREATE TABLE IF NOT EXISTS agent_sessions (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    workspace_id INT,
+    title VARCHAR(120) NOT NULL DEFAULT '新会话',
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    INDEX idx_agent_sessions_user (user_id, updated_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS agent_messages (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    content MEDIUMTEXT,
+    attachments_json TEXT,
+    plan_json MEDIUMTEXT,
+    skill_ids VARCHAR(255),
+    drama_id INT,
+    created_at VARCHAR(64) NOT NULL,
+    INDEX idx_agent_messages_session (session_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ]

@@ -1,0 +1,44 @@
+/* Drama Mill 邀请落地页：深色光场 + 白色确认卡，形成独立的安全确认场景。 */
+.ws-invite-page {
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 100vh; overflow: auto;
+  padding: 32px 18px; background: #0b1220;
+}
+.ws-invite-ambient {
+  position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 20% 18%, rgba(37,99,235,.3), transparent 32%),
+    radial-gradient(circle at 82% 78%, rgba(14,165,233,.18), transparent 30%),
+    linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+  background-size: auto, auto, 36px 36px, 36px 36px;
+}
+.ws-invite-card {
+  position: relative; z-index: 1; width: 540px; max-width: 100%; padding: 34px 38px 30px;
+  border: 1px solid rgba(255,255,255,.12); border-radius: 24px; background: #fff;
+  box-shadow: 0 30px 90px rgba(0,0,0,.38); animation: fadeUp .4s var(--ease-out);
+}
+.ws-invite-brand { display: flex; align-items: center; gap: 11px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.ws-invite-logo { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; background: #111827; color: #fff; font-size: 17px; font-weight: 750; }
+.ws-invite-brand > div { display: flex; flex-direction: column; line-height: 1.3; }
+.ws-invite-brand strong { font-size: 14px; }
+.ws-invite-brand small { margin-top: 2px; color: var(--text-3); font: 600 8.5px var(--font-mono); letter-spacing: .13em; }
+.ws-invite-state { display: flex; align-items: center; flex-direction: column; padding: 48px 8px 26px; text-align: center; }
+.ws-invite-state > svg { margin-bottom: 17px; color: var(--accent); }
+.ws-invite-state.is-error > svg { color: var(--action-danger); }
+.ws-invite-state h1 { font-size: 23px; }
+.ws-invite-state p { max-width: 360px; margin: 10px 0 23px; color: var(--text-2); font-size: 12.5px; line-height: 1.75; }
+.ws-invite-workspace-mark { display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 62px; margin: 30px 0 18px; border-radius: 18px; background: #eef4ff; color: #2f5fae; }
+.ws-invite-card > .ws-eyebrow { text-align: center; }
+.ws-invite-card > h1 { margin-top: 9px; text-align: center; font-size: 25px; line-height: 1.35; }
+.ws-invite-lead { margin: 13px auto 22px; max-width: 410px; color: var(--text-2); font-size: 12.5px; line-height: 1.8; text-align: center; }
+.ws-invite-lead b { color: var(--accent-text); }
+.ws-invite-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ws-invite-facts > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-soft); }
+.ws-invite-facts span { color: var(--text-3); font-size: 10px; }
+.ws-invite-facts strong { color: var(--text-1); font-size: 11.5px; }
+.ws-accept-btn { width: 100%; min-height: 43px; margin-top: 20px; }
+.ws-invite-foot { margin-top: 12px; color: var(--text-3); font-size: 9.5px; line-height: 1.6; text-align: center; }
+@media (max-width: 520px) {
+  .ws-invite-card { padding: 25px 22px 24px; border-radius: 19px; }
+  .ws-invite-card > h1 { font-size: 21px; }
+  .ws-invite-facts { grid-template-columns: 1fr; }
+}

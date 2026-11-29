@@ -31,6 +31,10 @@ export type ProductionStatus = 'running' | 'paused' | 'done' | 'error'
 
 export interface ProductionRun {
   status: ProductionStatus
+  /** 本次启动/续跑的操作者，异步文本、图片、视频任务与用量共同继承 */
+  user_id: number | null
+  /** 项目工作室边界；runLoop 启动时从 drama 落库归属固定 */
+  workspace_id: number | null
   current_episode_id: number | null
   current_episode_number: number | null
   current_step: string | null

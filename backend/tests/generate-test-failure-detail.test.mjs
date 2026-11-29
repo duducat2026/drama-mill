@@ -93,12 +93,12 @@ test('generate-test 路由：失败按 200 + ok:false 回传结构化诊断（�
   assert.match(route, /import \{ describeFailure \} from '\.\.\/services\/failure-detail\.js'/)
   assert.match(route, /const detail = describeFailure\(error, \{ serviceType: row\.serviceType, provider: row\.provider \}\)/)
   // 成功与失败都带 ok 字段，前端不再靠 HTTP 400 分支判断
-  assert.match(route, /success\(c, \{ ok: true, \.\.\.await runTextGenerationTest\(id, user\.id\) \}\)/)
-  assert.match(route, /success\(c, \{ ok: true, \.\.\.await submitMediaGenerationTest\(row\.serviceType, id, user\.id\) \}\)/)
+  assert.match(route, /success\(c, \{ ok: true, \.\.\.await runTextGenerationTest\(id, access\.scope\.userId!, workspaceId\) \}\)/)
+  assert.match(route, /success\(c, \{ ok: true, \.\.\.await submitMediaGenerationTest\(row\.serviceType, id, access\.scope\.userId!, workspaceId\) \}\)/)
   assert.match(route, /ok: false,/)
-  // 回传配置上下文用于核对，但密钥走掩码
-  assert.match(route, /api_key: maskApiKey\(row\.apiKey\)/)
-  assert.doesNotMatch(route, /api_key: row\.apiKey/)
+  // 回传配置上下文用于核对，但统一走只写密钥的脱敏出口
+  assert.match(route, /config: aiConfigBrief\(row\)/)
+  assert.doesNotMatch(route, /api_key: row\.apiKey|apiKey: row\.apiKey/)
   // 不再只把 err.message 丢给前端
   assert.doesNotMatch(route, /badRequest\(c, error\?\.message \|\| '生成测试失败'\)/)
 })
@@ -107,8 +107,11 @@ test('任务失败详情接口：归属校验 + 诊断 + 配置上下文（密�
   const tasks = readTasksRouteSources(new URL('..', import.meta.url))
   assert.match(tasks, /app\.get\('\/:id\/failure-detail'/)
   // 复用列表/重试同一套归属校验，不给越权诊断留口子
-  assert.match(tasks, /const row = await getTaskOwned\(id, user\)\n\s*const params = parseJsonField\(row\.params\)/)
+  assert.match(tasks, /const row = await getTaskOwned\(id, projectActor\(c\)\)\n\s*const params = parseJsonField\(row\.params\)/)
   assert.match(tasks, /describeFailure\(row\.errorMsg, \{ serviceType: row\.type, provider: row\.provider \}\)/)
-  assert.match(tasks, /api_key: maskApiKey\(cfg\.apiKey\)/)
+  assert.match(tasks, /loadTaskConfigBrief\(configId, row\.userId, row\.workspaceId\)/)
+  assert.match(tasks, /return aiConfigBrief\(cfg\)/)
+  assert.match(tasks, /api_key_masked/)
+  assert.doesNotMatch(tasks, /api_key: maskApiKey\(cfg\.apiKey\)/)
   assert.match(tasks, /error: row\.status === 'failed'/)
 })

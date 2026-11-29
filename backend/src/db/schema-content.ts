@@ -19,7 +19,7 @@
 /**
  * Drizzle schema — 内容侧：项目 / 剧集 / 角色 / 场景 / 道具 / 分镜 / 小说。
  */
-import { mysqlTable, text, int, double, boolean, primaryKey, varchar, mediumtext, bigint } from 'drizzle-orm/mysql-core'
+import { mysqlTable, text, int, double, boolean, primaryKey, varchar, mediumtext, bigint, tinyint, json } from 'drizzle-orm/mysql-core'
 
 export const dramas = mysqlTable('dramas', {
   id: int('id').primaryKey().autoincrement(),
@@ -28,6 +28,7 @@ export const dramas = mysqlTable('dramas', {
   genre: text('genre'),
   style: varchar('style', { length: 64 }).default('3d'),
   aspectRatio: varchar('aspect_ratio', { length: 16 }).default('16:9'),
+  narratorVoiceId: varchar('narrator_voice_id', { length: 64 }),   // U3：存 voices.key，旁白/画外音配音音色
   totalEpisodes: int('total_episodes').default(1),
   totalDuration: int('total_duration').default(0),
   status: varchar('status', { length: 64 }).notNull().default('draft'),
@@ -35,6 +36,8 @@ export const dramas = mysqlTable('dramas', {
   tags: text('tags'),
   metadata: text('metadata'),
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
+  accessVersion: int('access_version').notNull().default(1),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),
@@ -56,6 +59,8 @@ export const episodes = mysqlTable('episodes', {
   imageConfigId: int('image_config_id'),
   videoConfigId: int('video_config_id'),
   resolution: varchar('resolution', { length: 16 }).default('720p'),
+  editConfigJson: json('edit_config_json'), // U4 轻量剪辑工程单；NULL = 尚未创建
+  remakeConfigJson: json('remake_config_json'), // U5 出海重制配置；不修改原分镜参考图
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),
@@ -63,7 +68,7 @@ export const episodes = mysqlTable('episodes', {
 
 export const characters = mysqlTable('characters', {
   id: int('id').primaryKey().autoincrement(),
-  dramaId: int('drama_id').notNull(),
+  dramaId: int('drama_id'),
   name: text('name').notNull(),
   role: text('role'),
   description: text('description'),
@@ -76,6 +81,15 @@ export const characters = mysqlTable('characters', {
   seedValue: text('seed_value'),
   sortOrder: int('sort_order'),
   localPath: text('local_path'),
+  // U2 三层主体：dramaId 可空后 drama_id IS NULL + userId 非空 = 用户主体行，user_id IS NULL + official = 官方行
+  userId: int('user_id'),
+  workspaceId: int('workspace_id'),
+  isPublic: boolean('is_public').default(false),
+  origin: varchar('origin', { length: 16 }).notNull().default('created'), // created|imported|official
+  officialKey: varchar('official_key', { length: 64 }),
+  folder: varchar('folder', { length: 64 }),
+  voiceId: varchar('voice_id', { length: 64 }),
+  biography: text('biography'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),
@@ -107,7 +121,7 @@ export const episodeProps = mysqlTable('episode_props', {
 
 export const scenes = mysqlTable('scenes', {
   id: int('id').primaryKey().autoincrement(),
-  dramaId: int('drama_id').notNull(),
+  dramaId: int('drama_id'),
   episodeId: int('episode_id'),
   location: text('location').notNull(),
   time: varchar('time', { length: 64 }).notNull(),
@@ -118,6 +132,15 @@ export const scenes = mysqlTable('scenes', {
   imageUrl: text('image_url'),
   status: varchar('status', { length: 64 }).default('pending'),
   localPath: text('local_path'),
+  // U2 三层主体加列（同 characters 口径）
+  userId: int('user_id'),
+  workspaceId: int('workspace_id'),
+  isPublic: boolean('is_public').default(false),
+  origin: varchar('origin', { length: 16 }).notNull().default('created'),
+  officialKey: varchar('official_key', { length: 64 }),
+  folder: varchar('folder', { length: 64 }),
+  voiceId: varchar('voice_id', { length: 64 }),
+  biography: text('biography'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),
@@ -136,6 +159,12 @@ export const storyboards = mysqlTable('storyboards', {
   movement: text('movement'),
   result: text('result'),
   atmosphere: text('atmosphere'),
+  // U6 镜头参数结构化：六组枚举中的新增两组 + 反向提示词/智能扩写（旧分镜全空 = 行为与升级前一致）
+  composition: text('composition'),
+  lighting: text('lighting'),
+  negativePrompt: text('negative_prompt'),
+  promptExtend: tinyint('prompt_extend').default(0),
+  extendedPrompt: text('extended_prompt'),
   imagePrompt: text('image_prompt'),
   videoPrompt: text('video_prompt'),
   bgmPrompt: text('bgm_prompt'),
@@ -184,6 +213,7 @@ export const novels = mysqlTable('novels', {
   splitInfo: text('split_info'), // JSON: 目标字数/每集章节范围等拆分元信息
   splitTemplateId: int('split_template_id'), // 最近一次拆分使用的提示词模版（快照参考，模版删除不影响历史记录）
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),
@@ -205,7 +235,33 @@ export const novelSplitTemplates = mysqlTable('novel_split_templates', {
   sortOrder: int('sort_order').default(0),
   isActive: boolean('is_active').default(true),
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   // 注意: 此表无 deleted_at（硬删除），(value, user_id) 唯一索引见 DDL
+})
+
+// U1 对话式创作 Agent：会话头（user_id 归属，非本人一律 404）
+export const agentSessions = mysqlTable('agent_sessions', {
+  id: int('id').primaryKey().autoincrement(),
+  userId: int('user_id').notNull(),
+  workspaceId: int('workspace_id'),
+  title: varchar('title', { length: 120 }).notNull().default('新会话'),
+  status: varchar('status', { length: 16 }).notNull().default('active'),
+  createdAt: varchar('created_at', { length: 64 }).notNull(),
+  updatedAt: varchar('updated_at', { length: 64 }).notNull(),
+})
+
+// U1 会话消息：产物默认挂会话（FD-06 会话级资产），plan_json 存结构化创作计划，
+// drama_id 仅确认执行后回写（会话↔项目锚点，不提前建资产）
+export const agentMessages = mysqlTable('agent_messages', {
+  id: int('id').primaryKey().autoincrement(),
+  sessionId: int('session_id').notNull(),
+  role: varchar('role', { length: 16 }).notNull(),
+  content: mediumtext('content'),
+  attachmentsJson: text('attachments_json'),
+  planJson: mediumtext('plan_json'),
+  skillIds: varchar('skill_ids', { length: 255 }),
+  dramaId: int('drama_id'),
+  createdAt: varchar('created_at', { length: 64 }).notNull(),
 })

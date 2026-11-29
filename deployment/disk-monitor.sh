@@ -50,7 +50,7 @@ fi
 
 echo "[$NOW] check mount=$MOUNT_POINT disk=${USAGE}% inode=${IUSAGE}% threshold=${DISK_THRESHOLD}% alert=$([ -n "$ALERTS" ] && echo YES || echo NO)"
 
-# 状态 JSON 落盘（供 nginx /disk_status 端点读取，每轮必写）
+# 状态 JSON 落盘（仅供本机运维读取，不通过 Nginx 公开）
 TOTAL_KB=$(df -Pk "$MOUNT_POINT" | awk 'NR==2 {print $2}')
 USED_KB=$(df -Pk "$MOUNT_POINT" | awk 'NR==2 {print $3}')
 AVAIL_KB=$(df -Pk "$MOUNT_POINT" | awk 'NR==2 {print $4}')

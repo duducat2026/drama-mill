@@ -21,6 +21,7 @@ function mergeHarness(overrides = {}) {
   const removed = []
   const warnings = []
   const updates = []
+  const registrations = []
   let id = 0
   const globals = {
     path,
@@ -38,7 +39,8 @@ function mergeHarness(overrides = {}) {
     pickVideoEncoder: () => ['-c:v', 'libx264'],
     runFfmpeg: async () => {},
     getVideoDuration: async () => 10,
-    extractVideoPoster: async () => {},
+    extractVideoPoster: async relative => relative.replace(/\.mp4$/, '_poster.jpg'),
+    registerMediaFiles: async (paths, attribution) => { registrations.push({ paths, attribution }) },
     now: () => 'test-time',
     logTaskWarn: (...args) => warnings.push(args),
     logTaskSuccess() {},
@@ -48,7 +50,7 @@ function mergeHarness(overrides = {}) {
   }
   Object.assign(globals, overrides)
   const merge = loadFunction('../src/services/ffmpeg-merge.ts', 'doMerge', globals)
-  return { merge, globals, files, removed, warnings, updates }
+  return { merge, globals, files, removed, warnings, updates, registrations }
 }
 
 function deferred() {
@@ -66,6 +68,17 @@ test('合成成功：只清理本任务清单，保留视频并完成数据库�
   assert.deepEqual(h.removed, ['/storage/temp/task-1.txt'])
   assert.equal(h.files.get('/storage/videos/source.mp4'), '视频')
   assert.equal(h.updates.length, 2)
+  assert.deepEqual(JSON.parse(JSON.stringify(h.registrations)), [{
+    paths: ['static/merged/2/3/task-2.mp4', 'static/merged/2/3/task-2_poster.jpg'],
+    attribution: { userId: 2, dramaId: 3, episodeId: 2 },
+  }])
+})
+
+test('媒体登记失败：不写入成片完成状态', async () => {
+  const failure = new Error('登记失败')
+  const h = mergeHarness({ registerMediaFiles: async () => { throw failure } })
+  await assert.rejects(h.merge(1, 2, 3, 2, ['clip.mp4']), err => err === failure)
+  assert.equal(h.updates.length, 0)
 })
 
 test('合成失败：回收清单并保留原始异常，不写入完成状态', async () => {

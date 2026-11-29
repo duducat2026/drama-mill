@@ -91,11 +91,11 @@ test('继承不改变原生百炼行为：dashscope 仍用 /api/v1/services/aigc
 })
 
 test('白名单/文本端点/注册表都认 model-router', () => {
-  const ai = read('src/services/ai.ts')
+  const ai = read('src/services/ai-config-shared.ts')
   assert.match(ai, /text: \[[^\]]*'model-router'\]/)
   assert.match(ai, /image: \[[^\]]*'model-router'\]/)
   assert.match(ai, /video: \[[^\]]*'model-router'\]/)
-  assert.match(ai, /if \(provider === 'model-router'\) \{\n\s*return joinProviderUrl\(config\.baseUrl, '\/v1', ''\)/)
+  assert.match(ai, /if \(provider === 'openai' \|\| provider === 'model-router'\) return joinProviderUrl\(config\.baseUrl, '\/v1', ''\)/)
   const registry = read('src/services/adapters/registry.ts')
   assert.match(registry, /'model-router': new ModelRouterImageAdapter\(\)/)
   assert.match(registry, /'model-router': new ModelRouterVideoAdapter\(\)/)

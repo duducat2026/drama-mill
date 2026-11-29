@@ -19,12 +19,13 @@
 /**
  * MySQL 数据种子：风格预设 & 小说拆分模版（幂等 INSERT ... WHERE NOT EXISTS）。
  */
+import { overseasStylePresetSeeds, type StylePresetSeed } from './mysql-schema-seeds-overseas.js'
 
 /**
  * 风格预设种子数据 — value 存入 dramas.style，prompt 注入生图提示词
  * 种子不写 user_id（NULL = 系统内置，全局共享，仅 admin 可改）
  */
-export const stylePresetSeeds = [
+export const stylePresetSeeds: StylePresetSeed[] = [
   { name: '3D 漫剧', value: '3d', sortOrder: 1, prompt: '3D CG animation style, game-engine quality render, semi-realistic stylized characters, refined facial features, detailed materials and textures, cinematic lighting, high detail', description: '游戏引擎级 3D 渲染，半写实角色，当前短剧主流的 3D 漫剧质感' },
   { name: '日漫赛璐璐', value: 'anime', sortOrder: 2, prompt: 'Japanese anime style, cel shading, clean crisp line art, vivid saturated colors, expressive character designs, detailed painted backgrounds', description: '日式赛璐璐动画风格' },
   { name: '吉卜力手绘', value: 'ghibli', sortOrder: 3, prompt: 'Studio Ghibli style, hand-drawn animation, soft watercolor painted backgrounds, warm nostalgic lighting, gentle natural palette, whimsical cozy atmosphere', description: '吉卜力手绘治愈风' },
@@ -53,7 +54,8 @@ export const stylePresetSeeds = [
   { name: '2D废土', value: 'wasteland-2d', sortOrder: 26, prompt: 'gritty 2D comic style, post-apocalyptic desert survivor with goggles and head wrap, dusty earthy palette, rough textured brushwork', description: '2D 粗粝废土，荒漠幸存者' },
   { name: '水墨武侠', value: 'ink-wuxia', sortOrder: 27, prompt: 'Chinese ink wash painting style, wuxia swordsman with oil-paper umbrella in misty mountains, minimalist black ink strokes, zen atmospheric negative space', description: '中式水墨山水，写意武侠' },
   { name: '熊猫头风格', value: 'panda-head', sortOrder: 28, prompt: 'Chinese meme cartoon style, exaggerated panda-head warrior with hilarious facial expression, bold flat colors, humorous rough sketch lines', description: '熊猫头表情包风，幽默夸张' },
-  { name: '2D Q版', value: 'chibi-2d', sortOrder: 29, prompt: 'cute 2D chibi anime style, simple clean line art, school uniform girl on sunny city street, bright flat colors, lighthearted slice-of-life mood', description: '2D Q版萌系，清新日常' },
+  { name: '2D Q版', value: 'chibi-2d', sortOrder: 29, prompt: 'cute 2D chibi anime style, simple clean line art, school uniform girl on sunny city street, bright flat colors, lighthearted slice-of-life mood', description: '2D 萌系少女，清爽日常' },
+  ...overseasStylePresetSeeds,
 ]
 
 /**
@@ -84,12 +86,11 @@ export const novelSplitTemplateSeeds = [
 // 查重限定 user_id IS NULL（系统内置行），避免用户的同名私有风格阻断回补
 export const mysqlDataSeedStatements = [
   ...stylePresetSeeds.map((s) => ({
-    sql: 'INSERT INTO `style_presets` (`name`, `value`, `prompt`, `description`, `sort_order`, `is_active`, `user_id`, `created_at`, `updated_at`) SELECT ?, ?, ?, ?, ?, 1, NULL, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `style_presets` WHERE `value` = ? AND `user_id` IS NULL)',
-    params: [s.name, s.value, s.prompt, s.description, s.sortOrder, new Date().toISOString(), new Date().toISOString(), s.value],
+    sql: 'INSERT INTO `style_presets` (`name`, `value`, `prompt`, `description`, `region`, `sort_order`, `is_active`, `user_id`, `created_at`, `updated_at`) SELECT ?, ?, ?, ?, ?, ?, 1, NULL, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `style_presets` WHERE `value` = ? AND `user_id` IS NULL)',
+    params: [s.name, s.value, s.prompt, s.description, s.region ?? null, s.sortOrder, new Date().toISOString(), new Date().toISOString(), s.value],
   })),
   ...novelSplitTemplateSeeds.map((s) => ({
     sql: 'INSERT INTO `novel_split_templates` (`name`, `value`, `prompt`, `description`, `default_target_chars`, `split_mode`, `default_paragraphs`, `sort_order`, `is_active`, `user_id`, `created_at`, `updated_at`) SELECT ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `novel_split_templates` WHERE `value` = ? AND `user_id` IS NULL)',
     params: [s.name, s.value, s.prompt, s.description, s.defaultTargetChars, s.splitMode, s.defaultParagraphs, s.sortOrder, new Date().toISOString(), new Date().toISOString(), s.value],
   })),
 ]
-

@@ -16,14 +16,13 @@ export function useConfigEditor(cfgApi) {
   const cfgSaving = ref(false)
   const cfgBaseline = ref('')
   const cfgEditId = ref(null)
+  const cfgApiKeyMasked = ref('')
   const cfgTesting = ref(false)
   const cfgTestResult = ref(null)
   let cfgTestRound = 0
   let cfgDisposed = false
   const cfgForm = reactive({ name: '', provider: '', api_key: '', base_url: '', modelStr: '', service_type: 'text', priority: 0, temperature: '' })
   const cfgDirty = computed(() => cfgReady.value && JSON.stringify(cfgForm) !== cfgBaseline.value)
-  // API Key 默认密文显示，点眼睛才明文（避免旁边有人屏幕时泄露，也便于核对多复制的空格/少一位）
-  const apiKeyVisible = ref(false)
 
   function presetsByType(type) {
     const group = providerPresets[type] || {}
@@ -59,7 +58,7 @@ export function useConfigEditor(cfgApi) {
     cfgReady.value = false
     cfgEditId.value = null
     cfgTestResult.value = null
-    apiKeyVisible.value = false
+    cfgApiKeyMasked.value = ''
     const type = route.params.serviceType
     const id = route.params.configId
     try {
@@ -75,9 +74,11 @@ export function useConfigEditor(cfgApi) {
         if (cfgDisposed) return
         const c = configs.find(c => String(c.id) === id && c.service_type === type)
         if (!c) throw new Error('配置不存在、已被删除或无权访问，请返回配置列表。')
+        if (c.can_manage === false) throw new Error('仅工作室 owner 或 admin 可编辑共享 AI 配置')
         cfgEditId.value = c.id
+        cfgApiKeyMasked.value = c.api_key_masked || ''
         Object.assign(cfgForm, {
-          name: c.name || '', provider: c.provider, api_key: c.api_key || '',
+          name: c.name || '', provider: c.provider, api_key: '',
           base_url: c.base_url || '', modelStr: Array.isArray(c.model) ? c.model.join(', ') : c.model || '',
           service_type: c.service_type, priority: c.priority ?? 0, temperature: c.temperature ?? '',
         })
@@ -119,7 +120,8 @@ export function useConfigEditor(cfgApi) {
     await testCfgPayload({
       service_type: cfgForm.service_type,
       provider: cfgForm.provider,
-      api_key: cfgForm.api_key,
+      ...(cfgForm.api_key ? { api_key: cfgForm.api_key } : {}),
+      ...(cfgEditId.value ? { config_id: cfgEditId.value } : {}),
       base_url: cfgForm.base_url,
       model: cfgForm.modelStr.split(',').map(s => s.trim()).filter(Boolean),
     })
@@ -138,8 +140,12 @@ export function useConfigEditor(cfgApi) {
     }
     cfgSaving.value = true
     try {
-      if (cfgEditId.value) await aiConfigAPI.update(cfgEditId.value, { name: cfgForm.name, provider: cfgForm.provider, api_key: cfgForm.api_key, base_url: cfgForm.base_url, model: models, priority: cfgForm.priority, temperature })
-      else await aiConfigAPI.create({ service_type: cfgForm.service_type, provider: cfgForm.provider, name: cfgForm.name || `${cfgForm.provider}-${cfgForm.service_type}`, api_key: cfgForm.api_key, base_url: cfgForm.base_url, model: models, priority: cfgForm.priority, temperature })
+      const payload = { name: cfgForm.name, provider: cfgForm.provider, base_url: cfgForm.base_url, model: models, priority: cfgForm.priority, temperature }
+      const apiKey = cfgForm.api_key.trim()
+      if (!cfgEditId.value || apiKey) payload.api_key = apiKey
+      if (cfgEditId.value) await aiConfigAPI.update(cfgEditId.value, payload)
+      else await aiConfigAPI.create({ service_type: cfgForm.service_type, ...payload, name: payload.name || `${cfgForm.provider}-${cfgForm.service_type}` })
+      cfgForm.api_key = ''
       cfgBaseline.value = JSON.stringify(cfgForm)
       cfgSaving.value = false
       toast.success('已保存')
@@ -157,7 +163,7 @@ export function useConfigEditor(cfgApi) {
 
   return {
     cfgLoading, cfgLoadError, cfgReady, cfgSaving, cfgEditId, cfgTesting, cfgTestResult,
-    cfgForm, cfgDirty, apiKeyVisible, presetsByType, presetHint, applyProviderPreset,
+    cfgForm, cfgDirty, cfgApiKeyMasked, presetsByType, presetHint, applyProviderPreset,
     loadCfgEditor, saveCfg, testDraftCfg, testExistingCfg, confirmLeaveCfg,
   }
 }

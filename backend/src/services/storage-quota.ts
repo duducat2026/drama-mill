@@ -46,7 +46,7 @@ export function quotaOf(storageQuotaBytes: number | null | undefined): number {
 }
 
 /** 计入配额的分类目录（临时文件不计） */
-const USAGE_CATEGORIES = ['images', 'videos', 'merged', 'uploads']
+const USAGE_CATEGORIES = ['images', 'videos', 'merged', 'uploads', 'audio']
 
 const USAGE_TTL_MS = 60_000
 const usageCache = new Map<number, { bytes: number; at: number }>()
@@ -60,7 +60,7 @@ async function dirBytes(dir: string): Promise<number> {
   }
 }
 
-/** 单用户存储用量（四个分类目录合计），60 秒 TTL 缓存 */
+/** 单用户存储用量（内容分类目录合计），60 秒 TTL 缓存 */
 export async function getUserUsageBytes(userId: number): Promise<number> {
   const hit = usageCache.get(userId)
   if (hit && Date.now() - hit.at < USAGE_TTL_MS) return hit.bytes

@@ -93,7 +93,7 @@ export interface ShotVideoSubmission {
  * 集锁定配置/分辨率、剧画幅、分镜时长；提交进入 generation 队列（并发/限流由其内部控制）
  * 返回提交清单；无视频提示词的分镜抛错（应先由视频提示词步骤补齐）
  */
-export async function submitEpisodeVideoBatch(episodeId: number, dramaId: number): Promise<{
+export async function submitEpisodeVideoBatch(episodeId: number, dramaId: number, userId?: number, workspaceId?: number): Promise<{
   submitted: ShotVideoSubmission[]
   skipped: number
 }> {
@@ -166,8 +166,9 @@ export async function submitEpisodeVideoBatch(episodeId: number, dramaId: number
       aspectRatio,
       resolution: episode.resolution || '720p',
       configId: episode.videoConfigId ?? undefined,
-      // 编排/批量入口无请求态用户：按剧集 owner 落库（租户目录与配额归属依赖）
-      userId: drama?.userId ?? undefined,
+      // 请求/编排透传实际操作者；后台旧调用缺省时回退项目创建者。
+      userId: userId ?? drama?.userId ?? undefined,
+      workspaceId: workspaceId ?? drama?.workspaceId ?? undefined,
     })
     submitted.push({ storyboard_id: sb.id, storyboard_number: sb.storyboardNumber, task_id: taskId })
     logTaskProgress('EpisodeVideos', 'submitted', { episodeId, storyboardId: sb.id, taskId, refImages: referenceImageUrls.length })

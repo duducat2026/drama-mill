@@ -62,6 +62,8 @@
                     <span class="afp-label">最终提示词 · 三视图</span>
                     <span :class="['afp-text', !(c.final_prompt || c.finalPrompt) && 'dim']">{{ c.final_prompt || c.finalPrompt || '首次生成形象时由提示词 Agent 自动生成' }}</span>
                   </div>
+                  <!-- U3：绑定配音音色（官方预设 / AI 生成 / 用户上传三来源） -->
+                  <VoiceBindingRow :character="c" />
                 </div>
               </article>
             </div>
@@ -70,6 +72,7 @@
 <script setup>
 import { EPISODE_WB } from '~/composables/episode/workbench-context'
 import { Loader2, X } from 'lucide-vue-next'
+import VoiceBindingRow from '~/components/episode/VoiceBindingRow.vue'
 
 const wb = inject(EPISODE_WB)
 const {

@@ -15,7 +15,7 @@ import { useStylePresets } from './useStylePresets'
 // 与既有 ?service= 同一套参数化导航：刷新、前进后退、复制链接都能停在当前面板，
 // 不再总被弹回 AI 服务。'ai' 是默认面板，不写进 URL，旧链接 /settings 保持干净。
 // 面板清单与 settings.vue 的 baseTabs 必须一致，由设置页导航测试做等值校验防漂移。
-export const SETTINGS_TAB_IDS = ['ai', 'prices', 'watchdogs', 'styles']
+export const SETTINGS_TAB_IDS = ['ai', 'workspace', 'prices', 'watchdogs', 'styles', 'open-api']
 const DEFAULT_TAB = 'ai'
 
 function withTabQuery(query, id) {

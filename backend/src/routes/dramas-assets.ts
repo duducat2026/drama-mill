@@ -24,15 +24,15 @@ import { Hono } from 'hono'
 import { and, eq } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { success, now } from '../utils/response.js'
-import { getDramaOwned } from '../services/ownership.js'
+import { getProjectForActor } from '../services/project-access.js'
+import { projectActor } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
 // GET /dramas/:id/assets-status — 轻量素材图片状态（供素材生图轮询，替代全量项目树）
 app.get('/:id/assets-status', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getDramaOwned(id, user)
+  await getProjectForActor(projectActor(c), id, 'view')
   const [chars, scns, prps] = await Promise.all([
     db.select({ id: schema.characters.id, imageUrl: schema.characters.imageUrl, localPath: schema.characters.localPath })
       .from(schema.characters).where(eq(schema.characters.dramaId, id)),
@@ -63,9 +63,10 @@ function pickFields(src: any, fields: readonly string[]) {
 
 // PUT /dramas/:id/characters - Save characters
 app.put('/:id/characters', async (c) => {
+  const actor = projectActor(c)
   const user = c.get('user')
   const dramaId = Number(c.req.param('id'))
-  await getDramaOwned(dramaId, user)
+  await getProjectForActor(actor, dramaId, 'edit')
   const body = await c.req.json()
   const chars = body.characters || []
   const ts = now()
@@ -77,7 +78,7 @@ app.put('/:id/characters', async (c) => {
       await db.update(schema.characters).set({ ...updates, updatedAt: ts })
         .where(and(eq(schema.characters.id, char.id), eq(schema.characters.dramaId, dramaId)))
     } else {
-      await db.insert(schema.characters).values({ ...updates, name: updates.name ?? '', dramaId, createdAt: ts, updatedAt: ts })
+      await db.insert(schema.characters).values({ ...updates, name: updates.name ?? '', dramaId, userId: user.id, workspaceId: actor.workspace?.id ?? null, createdAt: ts, updatedAt: ts })
     }
   }
   return success(c)
@@ -85,9 +86,8 @@ app.put('/:id/characters', async (c) => {
 
 // PUT /dramas/:id/episodes - Save episodes
 app.put('/:id/episodes', async (c) => {
-  const user = c.get('user')
   const dramaId = Number(c.req.param('id'))
-  await getDramaOwned(dramaId, user)
+  await getProjectForActor(projectActor(c), dramaId, 'edit')
   const body = await c.req.json()
   const episodes = body.episodes || []
   const ts = now()

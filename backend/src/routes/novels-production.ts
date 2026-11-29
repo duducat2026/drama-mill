@@ -11,7 +11,8 @@ import { db, getInsertId, schema } from '../db/index.js'
 import { now } from '../utils/response.js'
 import { success, created, badRequest, notFound } from '../utils/response.js'
 import { countChars, detectChapters, detectParagraphs, preSplitNovel, startNovelSplit, getNovelSplitStatus } from '../services/novel-split.js'
-import { getDramaOwned, getNovelOwned } from '../services/ownership.js'
+import { getNovelForActor, getProjectForActor, accessibleDramaIds, grantFullProjectToCreator } from '../services/project-access.js'
+import { isWorkspaceManager, projectActor, workspacesEnabled } from '../utils/workspace-scope.js'
 import { getTemplateUsable } from './novel-split-templates.js'
 import { createBatch, startBatch } from '../services/production-batch.js'
 
@@ -44,7 +45,13 @@ app.post('/create-projects', async (c) => {
 
   const novels = await db.select().from(schema.novels)
     .where(and(inArray(schema.novels.id, [...new Set(ids)]), isNull(schema.novels.deletedAt)))
-  const owned = novels.filter(n => n.userId === user.id)
+  const accessible = workspacesEnabled() ? await accessibleDramaIds(projectActor(c), 'manage') : null
+  const owned = novels.filter((novel) => {
+    if (!workspacesEnabled()) return novel.userId === user.id
+    if (novel.workspaceId !== c.get('workspace').id) return false
+    if (novel.dramaId) return accessible === null || accessible.has(novel.dramaId)
+    return isWorkspaceManager(c.get('workspace').role) || novel.userId === user.id
+  })
   if (!owned.length) return badRequest(c, '没有可创建项目的小说')
   const ownedMap = new Map(owned.map(n => [n.id, n]))
 
@@ -72,10 +79,12 @@ app.post('/create-projects', async (c) => {
         aspectRatio,
         status: 'draft',
         userId: user.id,
+        workspaceId: c.get('workspace').id,
         createdAt: ts,
         updatedAt: ts,
       })
       const dramaId = getInsertId(dramaRes)
+      if (c.get('workspace').type === 'team') await grantFullProjectToCreator(dramaId, c.get('workspace').id, user.id)
       await db.update(schema.novels).set({ dramaId, updatedAt: ts }).where(eq(schema.novels.id, novel.id))
       items.push({ novelId: novel.id, dramaId })
       results.push({ novel_id: novel.id, drama_id: dramaId, drama_title: novel.title, reused: false })
@@ -86,9 +95,9 @@ app.post('/create-projects', async (c) => {
 
   if (!items.length) return badRequest(c, `全部小说创建项目失败：${errors.map(e => `#${e.novel_id}(${e.error})`).join('；')}`)
   const batchMode: 'full' | 'split_only' = body.mode === 'split_only' ? 'split_only' : 'full'
-  const batchId = await createBatch(user.id, items, targetChars, splitPrompt, { mode: batchMode, splitMode, paragraphsPerEpisode })
+  const batchId = await createBatch(user.id, items, targetChars, splitPrompt, { mode: batchMode, splitMode, paragraphsPerEpisode, workspaceId: c.get('workspace').id })
   let started = false
-  if (body.auto_start || batchMode === 'split_only') started = startBatch(batchId).started
+  if (body.auto_start || batchMode === 'split_only') started = startBatch(batchId, user.id).started
   return created(c, { batch_id: batchId, mode: batchMode, status: started ? 'running' : 'pending', split_template_id: splitTemplateId ?? null, split_mode: splitMode, created: results, errors })
 })
 
@@ -97,9 +106,8 @@ app.post('/:id/split', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
   const body = await c.req.json().catch(() => ({}))
-  const novel = await getNovelOwned(id, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'edit')
   if (!novel.dramaId) return badRequest(c, '小说尚未创建项目，请先创建项目后再拆分')
-  await getDramaOwned(novel.dramaId, user)
 
   let splitPrompt: string | undefined
   let splitTemplateId: number | undefined
@@ -135,7 +143,7 @@ app.post('/:id/pre-split', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
   const body = await c.req.json().catch(() => ({}))
-  const novel = await getNovelOwned(id, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'edit')
   if (novel.dramaId) return badRequest(c, '该小说已创建项目，不可拆分。请删除项目后重试或对未建项目的小说操作')
 
   let splitMode: 'chars' | 'paragraphs' = body.split_mode === 'paragraphs' ? 'paragraphs' : body.split_mode === 'chars' ? 'chars' : 'paragraphs'
@@ -177,6 +185,7 @@ app.post('/:id/pre-split', async (c) => {
       splitStatus: 'uploaded',
       splitTemplateId: splitTemplateId ?? undefined,
       userId: user.id,
+      workspaceId: c.get('workspace').id,
       createdAt: ts,
       updatedAt: ts,
     })
@@ -201,8 +210,8 @@ app.post('/:id/pre-split', async (c) => {
 app.get('/:id/split-status', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const novel = await getNovelOwned(id, user)
-  if (novel.dramaId) await getDramaOwned(novel.dramaId, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'view')
+  if (novel.dramaId) await getProjectForActor(projectActor(c), novel.dramaId, 'view')
   const status = await getNovelSplitStatus(id)
   if (!status) return notFound(c, '小说不存在')
   return success(c, status)

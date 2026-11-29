@@ -29,6 +29,9 @@ import { isAiCallEnabled, setAiCallEnabled } from '../services/ai-switch.js'
 import { getWatchdogSwitches, isWatchdogKind, setWatchdogSwitch, type WatchdogKind } from '../services/watchdog-switch.js'
 import { checkLoginLimit, recordLoginFailure, resetLoginAttempts } from '../utils/login-limiter.js'
 import { now } from '../utils/response.js'
+import { loginWorkspaceClaims } from '../services/workspace-context.js'
+import { getWorkspaceQuotaStatus } from '../services/workspace-quota.js'
+import { workspacesEnabled } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
@@ -73,7 +76,8 @@ app.post('/login', async (c) => {
     .set({ lastLoginAt: now(), updatedAt: now() })
     .where(eq(schema.users.id, user.id))
 
-  const token = signToken({ id: user.id, username: user.username, role: user.role as 'user' | 'admin', nickname: user.nickname, aiCallEnabled: user.aiCallEnabled !== false, tokenVersion: user.tokenVersion || 0 })
+  const workspaceClaims = await loginWorkspaceClaims(user)
+  const token = signToken({ id: user.id, username: user.username, role: user.role as 'user' | 'admin', nickname: user.nickname, aiCallEnabled: user.aiCallEnabled !== false, tokenVersion: user.tokenVersion || 0, ...workspaceClaims })
   return success(c, { token, user: toPublicUser(user) })
 })
 
@@ -145,7 +149,10 @@ app.put('/watchdogs', async (c) => {
 // GET /auth/storage-quota — 当前用户存储配额状态（用量/生效配额/是否超额），超额时用户侧展示告警
 app.get('/storage-quota', async (c) => {
   const user = c.get('user')
-  return success(c, await getUserQuotaStatus(user.id))
+  const quota = workspacesEnabled()
+    ? await getWorkspaceQuotaStatus(c.get('workspace').id)
+    : await getUserQuotaStatus(user.id)
+  return success(c, quota)
 })
 
 // POST /auth/logout — 无状态 JWT：递增 token 版本使当前用户的旧 token 立即失效，客户端同时清除本地 token

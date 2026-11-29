@@ -28,6 +28,9 @@ import type { AIConfig } from './adapters/types'
 import { taskLabel } from './generation-shared.js'
 export { taskLabel }
 import type { SysTaskRecord, TaskType } from './generation-shared.js'
+import { resolveWorkspaceAttribution } from './workspace-attribution.js'
+import { reserveTaskUsage } from './workspace-task-budget.js'
+import { workspacesEnabled } from '../utils/workspace-scope.js'
 
 export type { SysTaskRecord, TaskType }
 
@@ -140,28 +143,49 @@ export async function createTask(
   fields: {
     storyboardId?: number
     dramaId?: number
+    episodeId?: number
     sceneId?: number
     characterId?: number
     propId?: number
     prompt: string
     model?: string | null
     userId?: number
+    workspaceId?: number
+    source?: 'open' | 'playground'
+    openJobId?: number
   },
   params: Record<string, unknown>,
 ): Promise<number> {
   const ts = now()
-  const res = await db.insert(schema.sysTask).values({
-    type,
-    ...fields,
-    provider: config.provider,
-    // configId 随参数落库：完成时成本计价归属用（重启恢复链路也可复用）
-    params: JSON.stringify({ ...params, configId: config.configId ?? null }),
-    status: 'processing',
-    createdAt: ts,
-    updatedAt: ts,
+  const id = await db.transaction(async (tx) => {
+    const attribution = await resolveWorkspaceAttribution(fields)
+    if (workspacesEnabled() && attribution.workspaceId != null && config.workspaceId != null
+      && config.workspaceId !== attribution.workspaceId) {
+      throw new Error('AI 配置与任务工作室不匹配')
+    }
+    if (workspacesEnabled() && attribution.workspaceType === 'team' && config.workspaceId !== attribution.workspaceId) {
+      throw new Error('团队任务必须使用本工作室共享 AI 配置')
+    }
+    const taskParams = await reserveTaskUsage(tx, attribution, {
+      type,
+      provider: config.provider,
+      model: fields.model || config.model,
+      userId: fields.userId,
+      params: { ...params, configId: config.configId ?? null },
+    })
+    const res = await tx.insert(schema.sysTask).values({
+      type,
+      ...fields,
+      workspaceId: attribution.workspaceId,
+      provider: config.provider,
+      // configId 随参数落库：完成时成本计价归属用（重启恢复链路也可复用）
+      params: JSON.stringify(taskParams),
+      status: 'processing',
+      createdAt: ts,
+      updatedAt: ts,
+    })
+    return getInsertId(res)
   })
-
-  const id = getInsertId(res)
   if (runningByType[type] >= MAX_BY_TYPE[type]) {
     logTaskProgress(taskLabel(type), 'queue-wait', { id, model: fields.model || config.model, running: runningByType[type], queued: totalQueued() + 1, max: MAX_BY_TYPE[type] })
   }

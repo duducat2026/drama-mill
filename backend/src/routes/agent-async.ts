@@ -24,14 +24,20 @@ import { eq } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { success, badRequest, now } from '../utils/response.js'
 import { executeAgentRun, normalizeToolResult } from '../services/agent-run.js'
-import { getDramaOwned, getEpisodeOwned, assertEpisodeInDrama } from '../services/ownership.js'
+import { assertEpisodeForActor } from '../services/project-access.js'
 import { withTiming } from '../utils/stage-timing.js'
 import { recordTextUsageFromResult } from '../services/cost.js'
 import { resolveTextConfigMeta } from '../services/ai.js'
 import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
+import { projectActor } from '../utils/workspace-scope.js'
+
+async function assertRequestEpisode(c: any, body: any) {
+  const actor = projectActor(c)
+  await assertEpisodeForActor(actor, Number(body.episode_id), Number(body.drama_id), 'edit')
+  return actor
+}
 
 const app = new Hono()
-
 // ─── 分镜拆分异步执行：POST run 即返回，Agent 后台跑，status 轮询进度；
 // 页面刷新/关闭不中断（与同步 chat 不同），状态存进程内存，重启后自然重置为 idle ───
 type BreakerRun = { status: 'running' | 'done' | 'failed'; started_at: string; finished_at?: string; error?: string | null }
@@ -49,9 +55,7 @@ app.post('/storyboard_breaker/run', async (c) => {
   const body = await c.req.json()
   const episodeId = Number(body.episode_id)
   if (!episodeId || !body.drama_id) return badRequest(c, 'drama_id and episode_id are required')
-  await getDramaOwned(Number(body.drama_id), user)
-  // 剧集必须归属当前用户且属于该项目（防「自己的项目 + 他人剧集」组合越权）
-  await assertEpisodeInDrama(episodeId, Number(body.drama_id), user)
+  const actor = await assertRequestEpisode(c, body)
   const existing = breakerRuns.get(episodeId)
   if (existing?.status === 'running') return success(c, { already_running: true })
 
@@ -70,10 +74,11 @@ app.post('/storyboard_breaker/run', async (c) => {
           model: body.model,
           configId: body.config_id,
           userId: user.id,
+          workspaceId: actor.workspace?.id,
         }))
-      const costMeta = await resolveTextConfigMeta(user.id, body.config_id)
+      const costMeta = await resolveTextConfigMeta(user.id, body.config_id, actor.workspace?.id)
       await recordTextUsageFromResult(result, costMeta, {
-        userId: user.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'storyboard_split',
+        userId: user.id, workspaceId: actor.workspace?.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'storyboard_split',
       })
       const toolErrors = (result.toolResults || []).filter((tr: any) => /"error"\s*:\s*true/.test(normalizeToolResult(tr))).length
       const count = await countEpisodeStoryboards(episodeId)
@@ -102,9 +107,8 @@ app.post('/storyboard_breaker/run', async (c) => {
 
 // GET /agent/storyboard_breaker/status?episode_id= — 查询拆分进度（含已保存分镜数）
 app.get('/storyboard_breaker/status', async (c) => {
-  const user = c.get('user')
   const episodeId = Number(c.req.query('episode_id'))
-  if (episodeId) await getEpisodeOwned(episodeId, user)
+  if (episodeId) await assertEpisodeForActor(projectActor(c), episodeId, undefined, 'view')
   const run = episodeId ? breakerRuns.get(episodeId) : undefined
   if (!run) return success(c, { status: 'idle', storyboard_count: 0 })
   return success(c, { ...run, storyboard_count: await countEpisodeStoryboards(episodeId) })
@@ -116,8 +120,7 @@ app.post('/storyboard_breaker/retry', async (c) => {
   const body = await c.req.json()
   const episodeId = Number(body.episode_id)
   if (!episodeId || !body.drama_id) return badRequest(c, 'drama_id and episode_id are required')
-  await getDramaOwned(Number(body.drama_id), user)
-  await assertEpisodeInDrama(episodeId, Number(body.drama_id), user)
+  const actor = await assertRequestEpisode(c, body)
   const existing = breakerRuns.get(episodeId)
   if (existing?.status === 'running') return success(c, { already_running: true })
   if (!existing || existing.status !== 'failed') return badRequest(c, '没有失败的拆分任务可重试')
@@ -140,10 +143,11 @@ app.post('/storyboard_breaker/retry', async (c) => {
           model: body.model,
           configId: body.config_id,
           userId: user.id,
+          workspaceId: actor.workspace?.id,
         }))
-      const costMeta = await resolveTextConfigMeta(user.id, body.config_id)
+      const costMeta = await resolveTextConfigMeta(user.id, body.config_id, actor.workspace?.id)
       await recordTextUsageFromResult(result, costMeta, {
-        userId: user.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'storyboard_split',
+        userId: user.id, workspaceId: actor.workspace?.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'storyboard_split',
       })
       const toolErrors = (result.toolResults || []).filter((tr: any) => /"error"\s*:\s*true/.test(normalizeToolResult(tr))).length
       const count = await countEpisodeStoryboards(episodeId)
@@ -179,8 +183,7 @@ app.post('/script_rewriter/run', async (c) => {
   const body = await c.req.json()
   const episodeId = Number(body.episode_id)
   if (!episodeId || !body.drama_id) return badRequest(c, 'drama_id and episode_id are required')
-  await getDramaOwned(Number(body.drama_id), user)
-  await assertEpisodeInDrama(episodeId, Number(body.drama_id), user)
+  const actor = await assertRequestEpisode(c, body)
   const existing = rewriterRuns.get(episodeId)
   if (existing?.status === 'running') return success(c, { already_running: true })
 
@@ -198,10 +201,11 @@ app.post('/script_rewriter/run', async (c) => {
           model: body.model,
           configId: body.config_id,
           userId: user.id,
+          workspaceId: actor.workspace?.id,
         }))
-      const costMeta = await resolveTextConfigMeta(user.id, body.config_id)
+      const costMeta = await resolveTextConfigMeta(user.id, body.config_id, actor.workspace?.id)
       await recordTextUsageFromResult(result, costMeta, {
-        userId: user.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'script_rewrite',
+        userId: user.id, workspaceId: actor.workspace?.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'script_rewrite',
       })
       run.finished_at = now()
       const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, episodeId))
@@ -228,9 +232,8 @@ app.post('/script_rewriter/run', async (c) => {
 
 // GET /agent/script_rewriter/status?episode_id= — 查询改写进度
 app.get('/script_rewriter/status', async (c) => {
-  const user = c.get('user')
   const episodeId = Number(c.req.query('episode_id'))
-  if (episodeId) await getEpisodeOwned(episodeId, user)
+  if (episodeId) await assertEpisodeForActor(projectActor(c), episodeId, undefined, 'view')
   const run = episodeId ? rewriterRuns.get(episodeId) : undefined
   if (!run) return success(c, { status: 'idle' })
   return success(c, run)
@@ -242,8 +245,7 @@ app.post('/script_rewriter/retry', async (c) => {
   const body = await c.req.json()
   const episodeId = Number(body.episode_id)
   if (!episodeId || !body.drama_id) return badRequest(c, 'drama_id and episode_id are required')
-  await getDramaOwned(Number(body.drama_id), user)
-  await assertEpisodeInDrama(episodeId, Number(body.drama_id), user)
+  const actor = await assertRequestEpisode(c, body)
   const existing = rewriterRuns.get(episodeId)
   if (existing?.status === 'running') return success(c, { already_running: true })
   if (!existing || existing.status !== 'failed') return badRequest(c, '没有失败的改写任务可重试')
@@ -266,10 +268,11 @@ app.post('/script_rewriter/retry', async (c) => {
           model: body.model,
           configId: body.config_id,
           userId: user.id,
+          workspaceId: actor.workspace?.id,
         }))
-      const costMeta = await resolveTextConfigMeta(user.id, body.config_id)
+      const costMeta = await resolveTextConfigMeta(user.id, body.config_id, actor.workspace?.id)
       await recordTextUsageFromResult(result, costMeta, {
-        userId: user.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'script_rewrite',
+        userId: user.id, workspaceId: actor.workspace?.id, dramaId: Number(body.drama_id), episodeId, configId: costMeta?.configId, detail: 'script_rewrite',
       })
       existing.finished_at = now()
       const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, episodeId))
@@ -293,6 +296,4 @@ app.post('/script_rewriter/retry', async (c) => {
 
   return success(c, { started: true })
 })
-
-
 export default app

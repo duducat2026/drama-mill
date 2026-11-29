@@ -82,7 +82,7 @@ app.get('/cloud-queue', async (c) => {
     model,
     models,
     user: userInfo,
-    config: { id: cfg.id, name: cfg.name, provider: cfg.provider, api_key: maskApiKey(cfg.apiKey) },
+    config: { id: cfg.id, name: cfg.name, provider: cfg.provider, api_key_masked: maskApiKey(cfg.apiKey) },
     cloud: {
       pending_total: cloud.pending.total,
       running_total: cloud.running.total,

@@ -19,6 +19,7 @@ test('storage：分层目录构建能力与嵌套路径落盘参数', () => {
   assert.match(src, /export function tenantNestedPath/)
   assert.match(src, /`\$\{userId \?\? 0\}\/\$\{dramaId \?\? 'unassigned'\}`/)
   assert.match(src, /export function buildAssetDir/)
+  assert.match(src, /temp: process\.env\.TEMP_PATH \|\| path\.join\(STORAGE_ROOT, 'temp'\)/)
   // 三个写入函数均带可选嵌套段参数
   assert.match(src, /export async function downloadFile\(url: string, subDir: string, nestedPath = ''\)/)
   assert.match(src, /export async function saveUploadedFile\(data: ArrayBuffer, subDir: string, originalName: string, nestedPath = ''\)/)
@@ -40,7 +41,7 @@ test('generation：图片/视频落盘携带任务上的租户上下文（零额
 
 test('ffmpeg-merge：成片落 {merged}/{user_id}/{drama_id}/ 并透传租户上下文', () => {
   const src = read('src/services/ffmpeg-merge.ts')
-  assert.match(src, /doMerge\(mergeId, episodeId, dramaId, userId \?\? null, videos\)/)
+  assert.match(src, /doMerge\(mergeId, episodeId, dramaId, userId \?\? null, videos, effects\)/)
   assert.match(src, /buildAssetDir\('merged', userId, dramaId\)/)
   assert.match(src, /`static\/merged\/\$\{tenantNestedPath\(userId, dramaId\)\}\/\$\{outputFilename\}`/)
   // 不允许残留平铺成片路径

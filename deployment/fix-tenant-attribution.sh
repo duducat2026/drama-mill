@@ -38,7 +38,7 @@ fail() { printf '\033[1;31m[fix-tenant][ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
 
 # ── 守卫：有在途任务时中止，避免迁移与落盘竞态 ─────────────────
 ACTIVE=$($MYSQL -e "SELECT COUNT(*) FROM sys_task WHERE status IN ('processing','pending')${DRAMA_FILTER:+ AND drama_id = $DRAMA_FILTER}")
-[ "$ACTIVE" = "0" ] || fail "存在 $ACTIVE 个在途任务${DRAMA_FILTER:+（剧集 $DRAMA_FILTER）}，等待全部终态后再执行"
+[ "$ACTIVE" = "0" ] || fail "存在 $ACTIVE 个在途任务${DRAMA_FILTER:+（剧集 ${DRAMA_FILTER}）}，等待全部终态后再执行"
 if [ -n "$DRAMA_FILTER" ]; then
   case "$DRAMA_FILTER" in (*[!0-9]*|'') fail "剧集 ID 必须为数字: $DRAMA_FILTER" ;; esac
   DRAMA_SQL="SELECT id, user_id FROM dramas WHERE user_id IS NOT NULL AND id = $DRAMA_FILTER"

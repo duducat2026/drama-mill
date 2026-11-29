@@ -91,11 +91,14 @@ test('分镜 keyword 检索剔除 videoPrompt 大字段 LIKE（TEXT 全扫禁止
 
 test('排序对齐复合索引：建表 DDL 与 init.sql 同步', () => {
   const platform = read('src/db/mysql-schema-platform.ts')
+  const tasks = read('src/db/mysql-schema-tasks.ts')
   const content = read('src/db/mysql-schema-content.ts')
   const initSql = read('../docker/init.sql')
+  // sys_task DDL 已拆到任务模块，平台门面负责展开该数组。
+  assert.match(platform, /\.\.\.mysqlSchemaTaskStatements/)
   // sys_task (type) → (type, created_at)：视频列表 WHERE type + ORDER BY created_at
-  assert.match(platform, /INDEX idx_sys_task_type_created \(type, created_at\)/)
-  assert.doesNotMatch(platform, /INDEX idx_sys_task_type \(type\)/)
+  assert.match(tasks, /INDEX idx_sys_task_type_created \(type, created_at\)/)
+  assert.doesNotMatch(tasks, /INDEX idx_sys_task_type \(type\)/)
   // audit_logs (created_at) → (created_at, id)：对齐 ORDER BY created_at DESC, id DESC
   assert.match(platform, /INDEX idx_audit_logs_created_id \(created_at, id\)/)
   assert.doesNotMatch(platform, /INDEX idx_audit_logs_created_at \(created_at\)/)

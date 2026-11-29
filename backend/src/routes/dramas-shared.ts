@@ -52,4 +52,3 @@ export function stripAssetHeavy(rows: any[]) {
     return rest
   })
 }
-

@@ -1,70 +1,127 @@
 # Drama Mill 一体化编排：应用 + MySQL 8.4。
-# 默认端口：应用 5679、MySQL 宿主侧 3307（均只监听宿主机 127.0.0.1，不对公网暴露）。
-# 必填环境变量（compose 会校验，缺失直接报错，不提供内置默认值）：
-#   DATABASE_URL、MYSQL_ROOT_PASSWORD、MYSQL_USER、MYSQL_PASSWORD；另需自行设置 JWT_SECRET。
-#   容器内访问数据库时 DATABASE_URL 的主机名须用服务名 mysql，例如：
-#   DATABASE_URL=mysql://<MYSQL_USER>:<MYSQL_PASSWORD>@mysql:3306/drama_mill
-# 建议写在项目根目录 .env 中，或执行前 export 到当前 shell。
+# 先执行 bash scripts/init-docker-env.sh 生成 .env，再运行 docker compose up -d --build。
 services:
-
   drama-mill:
-    build: .
+    build:
+      context: .
+      args:
+        APT_MIRROR: "${APT_MIRROR:-}"
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}"
+        NODE_DISTURL: "${NODE_DISTURL:-https://nodejs.org/dist}"
+        FFMPEG_BINARIES_URL: "${FFMPEG_BINARIES_URL:-https://github.com/eugeneware/ffmpeg-static/releases/download}"
+    image: drama-mill:local
     restart: unless-stopped
+    init: true
+    user: "${HOST_UID:?请配置 HOST_UID}:${HOST_GID:?请配置 HOST_GID}"
     ports:
-      - "127.0.0.1:5679:5679"
+      - "127.0.0.1:${PORT:-5679}:${PORT:-5679}"
     environment:
       NODE_ENV: production
-      PORT: 5679
+      PORT: "${PORT:-5679}"
+      TZ: "${TZ:-Asia/Shanghai}"
       DATABASE_URL: "${DATABASE_URL:?请配置 DATABASE_URL}"
-      # 必须外部注入（.env 或 shell 环境）：缺失时 compose 直接报错，避免公开默认密钥落入生产
-      JWT_SECRET: "${JWT_SECRET:?请在 .env 中配置 JWT_SECRET}"
-      # 分类存储外挂到独立磁盘时启用，并与下方 volumes 对应：
-      # ASSET_PATH: /media/images
-      # VIDEO_PATH: /media/videos
-      # MERGED_PATH: /media/merged
-      # UPLOAD_PATH: /media/uploads
+      JWT_SECRET: "${JWT_SECRET:?请配置 JWT_SECRET}"
+      JWT_TTL: "${JWT_TTL:-7d}"
+      HOST_UID: "${HOST_UID:?请配置 HOST_UID}"
+      HOST_GID: "${HOST_GID:?请配置 HOST_GID}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3013,http://localhost:5679,http://127.0.0.1:5679}"
+      WORKSPACES_ENABLED: "${WORKSPACES_ENABLED:-true}"
+      MEDIA_SIGNING_SECRET: "${MEDIA_SIGNING_SECRET:-}"
+      WORKSPACE_MEDIA_SECRET: "${WORKSPACE_MEDIA_SECRET:-}"
+      OPEN_API_ENABLED: "${OPEN_API_ENABLED:-false}"
+      OPEN_API_HASH_SECRET: "${OPEN_API_HASH_SECRET:-}"
+      OPEN_CALLBACK_SECRET_KEY: "${OPEN_CALLBACK_SECRET_KEY:-}"
+      OPEN_CALLBACK_ALLOWED_HOSTS: "${OPEN_CALLBACK_ALLOWED_HOSTS:-}"
+      OPEN_JOB_SYNC_INTERVAL_MS: "${OPEN_JOB_SYNC_INTERVAL_MS:-2000}"
+      OPEN_CALLBACK_WORKER_INTERVAL_MS: "${OPEN_CALLBACK_WORKER_INTERVAL_MS:-5000}"
+      OPEN_OUTPUT_GRACE_MS: "${OPEN_OUTPUT_GRACE_MS:-600000}"
+      STORAGE_PATH: "${STORAGE_PATH:-/app/data/static}"
+      ASSET_PATH: "${ASSET_PATH:-/app/data/static/images}"
+      VIDEO_PATH: "${VIDEO_PATH:-/app/data/static/videos}"
+      MERGED_PATH: "${MERGED_PATH:-/app/data/static/merged}"
+      UPLOAD_PATH: "${UPLOAD_PATH:-/app/data/static/uploads}"
+      AUDIO_PATH: "${AUDIO_PATH:-/app/data/static/audio}"
+      TEMP_PATH: "${TEMP_PATH:-/app/data/static/temp}"
+      WORKSPACE_PATH: "${WORKSPACE_PATH:-/app/backend/workspace}"
+      SUBTITLE_FONTS_DIR: "${SUBTITLE_FONTS_DIR:-/usr/share/fonts/opentype/noto}"
+      MYSQL_CONNECTION_LIMIT: "${MYSQL_CONNECTION_LIMIT:-30}"
+      MYSQL_QUEUE_LIMIT: "${MYSQL_QUEUE_LIMIT:-200}"
+      ALLOW_PRIVATE_OUTBOUND: "${ALLOW_PRIVATE_OUTBOUND:-false}"
+      AI_DISABLE_THINKING: "${AI_DISABLE_THINKING:-true}"
+      AI_THINKING_OFF_PATCH: "${AI_THINKING_OFF_PATCH:-}"
+      AI_MAX_TOKENS: "${AI_MAX_TOKENS:-16384}"
+      AI_CONFIG_TEST_MAX_MS: "${AI_CONFIG_TEST_MAX_MS:-1200000}"
+      CATALOG_USD_CNY_RATE: "${CATALOG_USD_CNY_RATE:-}"
+      STORAGE_QUOTA_GB: "${STORAGE_QUOTA_GB:-}"
+      GREEN_NET_FIX_MAX: "${GREEN_NET_FIX_MAX:-2}"
+      TEXT_AI_MAX_CONCURRENT: "${TEXT_AI_MAX_CONCURRENT:-3}"
+      TEXT_AI_MIN_INTERVAL_MS: "${TEXT_AI_MIN_INTERVAL_MS:-0}"
+      GEN_MAX_CONCURRENT: "${GEN_MAX_CONCURRENT:-3}"
+      GEN_MAX_CONCURRENT_IMAGE: "${GEN_MAX_CONCURRENT_IMAGE:-3}"
+      GEN_MAX_CONCURRENT_VIDEO: "${GEN_MAX_CONCURRENT_VIDEO:-3}"
+      GEN_MAX_CONCURRENT_TTS: "${GEN_MAX_CONCURRENT_TTS:-2}"
+      GEN_SUBMIT_INTERVAL_MS: "${GEN_SUBMIT_INTERVAL_MS:-2000}"
+      BATCH_DRAMA_CONCURRENCY: "${BATCH_DRAMA_CONCURRENCY:-1}"
+      BATCH_STAGGER_DELAY_MS: "${BATCH_STAGGER_DELAY_MS:-0}"
+      BATCH_STOP_ON_ERROR: "${BATCH_STOP_ON_ERROR:-false}"
+      PROD_EPISODE_CONCURRENCY: "${PROD_EPISODE_CONCURRENCY:-5}"
+      PROD_PRE_VIDEO_CONCURRENCY: "${PROD_PRE_VIDEO_CONCURRENCY:-8}"
+      PROD_PRE_STORYBOARD_CONCURRENCY: "${PROD_PRE_STORYBOARD_CONCURRENCY:-20}"
+      DISABLE_TASK_RESUME: "${DISABLE_TASK_RESUME:-false}"
+      ASSET_WATCHDOG_INTERVAL_MS: "${ASSET_WATCHDOG_INTERVAL_MS:-1200000}"
+      ASSET_WATCHDOG_MAX_RESUBMIT: "${ASSET_WATCHDOG_MAX_RESUBMIT:-30}"
+      UPSTREAM_VIDEO_PENDING_WATERMARK: "${UPSTREAM_VIDEO_PENDING_WATERMARK:-20}"
+      UPSTREAM_WATERMARK_CHECK_INTERVAL_MS: "${UPSTREAM_WATERMARK_CHECK_INTERVAL_MS:-30000}"
+      UPSTREAM_WATERMARK_MAX_WAIT_MS: "${UPSTREAM_WATERMARK_MAX_WAIT_MS:-1200000}"
+      VIDEO_TASK_TIMEOUT_MS: "${VIDEO_TASK_TIMEOUT_MS:-1800000}"
+      VIDEO_TASK_HARD_LIMIT_MS: "${VIDEO_TASK_HARD_LIMIT_MS:-14400000}"
+      GEN_TASK_RECOVERY_INTERVAL_MS: "${GEN_TASK_RECOVERY_INTERVAL_MS:-300000}"
+      GEN_TASK_AUTO_RETRY_MAX: "${GEN_TASK_AUTO_RETRY_MAX:-3}"
+      GEN_TASK_AUTO_RETRY_WINDOW_MS: "${GEN_TASK_AUTO_RETRY_WINDOW_MS:-21600000}"
+      GEN_TASK_AUTO_RETRY_MIN_AGE_MS: "${GEN_TASK_AUTO_RETRY_MIN_AGE_MS:-120000}"
+      GEN_TASK_AUTO_RETRY_MAX_PER_SWEEP: "${GEN_TASK_AUTO_RETRY_MAX_PER_SWEEP:-20}"
     volumes:
       - ./data:/app/data
-      # skills 支持在线编辑且 workspace 是 Agent 文件读写 jail 根，需持久化
       - ./backend/workspace:/app/backend/workspace
-      # - /mnt/media/images:/media/images
-      # - /mnt/media/videos:/media/videos
-      # - /mnt/media/merged:/media/merged
-      # - /mnt/media/uploads:/media/uploads
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:5679/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||5679)+'/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
-      start_period: 15s
+      start_period: 60s
+      retries: 5
     depends_on:
       mysql:
         condition: service_healthy
 
   mysql:
-    image: mysql:8.4
+    image: mysql:8.4.5
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3307:3306"
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3307}:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请配置 MySQL root 密码}"
-      MYSQL_DATABASE: drama_mill
-      MYSQL_USER: "${MYSQL_USER:?请配置 MySQL 业务用户名}"
-      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?请配置 MySQL 业务密码}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请配置 MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-drama_mill}"
+      MYSQL_USER: "${MYSQL_USER:?请配置 MYSQL_USER}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?请配置 MYSQL_PASSWORD}"
     command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
+      - sh
+      - -c
+      - |
+        case "$$MYSQL_ROOT_PASSWORD" in ""|CHANGE_ME|change_me) echo "MYSQL_ROOT_PASSWORD 不能为空或 CHANGE_ME" >&2; exit 1;; esac
+        case "$$MYSQL_PASSWORD" in ""|CHANGE_ME|change_me) echo "MYSQL_PASSWORD 不能为空或 CHANGE_ME" >&2; exit 1;; esac
+        if [ "$${#MYSQL_ROOT_PASSWORD}" -lt 12 ] || [ "$${#MYSQL_PASSWORD}" -lt 12 ]; then echo "MySQL 口令长度至少 12 位" >&2; exit 1; fi
+        exec docker-entrypoint.sh mysqld --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes:
       - mysql-data:/var/lib/mysql
-      # MySQL 数据卷首次初始化时按文件名顺序自动执行（已有卷不重跑）：
-      # 01 建表与内置种子，02 模型目录数据快照（下载即用，无需外部采集库）
       - ./docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./docker/model-catalog-data.sql:/docker-entrypoint-initdb.d/02-model-catalog-data.sql:ro
+      - ./docker/official-assets-data.sql:/docker-entrypoint-initdb.d/03-official-assets-data.sql:ro
     healthcheck:
-      # 口令走 MYSQL_PWD 环境变量传入，避免出现在进程命令行里（ps 可见）；$$ 是 compose 的转义，容器内取 shell 变量
-      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h localhost"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
 
 volumes:
   mysql-data:

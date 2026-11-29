@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8')
 const exists = (path) => existsSync(new URL(path, root))
 
 test('MiniMax is offered for video generation only', () => {
-  const ai = read('backend/src/services/ai.ts')
+  const ai = read('backend/src/services/ai-config-shared.ts')
   const route = readAiConfigRouteSources(new URL('backend/', root))
   const registry = read('backend/src/services/adapters/registry.ts')
   // 服务商预设已从 settings.vue 抽到 useAiConfigs composable

@@ -52,21 +52,23 @@
             <div class="svc-group-sub">{{ serviceMeta[st.type].desc }}</div>
           </div>
           <span v-if="countActive(st.type)" class="tag tag-accent">{{ countActive(st.type) }} 已启用</span>
-          <button class="btn btn-primary btn-sm ml-auto" @click="startAddCfg(st.type)"><Plus :size="13" /> 添加{{ st.label }}服务</button>
+          <button v-if="cfgCanManage !== false" class="btn btn-primary btn-sm ml-auto" @click="startAddCfg(st.type)"><Plus :size="13" /> 添加{{ st.label }}服务</button>
         </div>
         <div v-for="c in byType(st.type)" :key="c.id" class="config-row">
           <div class="provider-badge" :data-provider="c.provider">{{ c.provider.slice(0, 1).toUpperCase() }}</div>
           <div class="config-main">
             <div class="config-line">
               <span class="config-name">{{ c.name || `${c.provider}-${c.service_type}` }}</span>
-              <span :class="['tag', c.api_key ? 'tag-success' : 'tag-error']">{{ c.api_key ? '已配置' : '无密钥' }}</span>
+              <span :class="['tag', hasConfiguredKey(c) ? 'tag-success' : 'tag-error']">{{ hasConfiguredKey(c) ? '已配置' : '无密钥' }}</span>
+              <span v-if="!canManageCfg(c)" class="tag">只读</span>
               <span v-if="!c.is_active" class="tag">已停用</span>
             </div>
             <div class="config-models">
               <button
                 v-for="m in c.model" :key="m" type="button"
                 :class="['cfg-model-chip mono', { 'is-default': isDefaultModel(st.type, c, m) }]"
-                :title="isDefaultModel(st.type, c, m) ? '当前默认模型' : '设为该类型默认模型'"
+                :disabled="!canManageCfg(c)"
+                :title="!canManageCfg(c) ? '共享配置仅管理员可调整' : isDefaultModel(st.type, c, m) ? '当前默认模型' : '设为该类型默认模型'"
                 @click="setDefaultModel(st.type, c, m)"
               >
                 <Star v-if="isDefaultModel(st.type, c, m)" :size="9" class="cfg-model-star" />
@@ -74,12 +76,12 @@
               </button>
             </div>
             <div class="config-sub mono truncate">
-              {{ c.base_url || '未设置 Base URL' }}
-              <!-- 行内只给掩码尾号：多份配置的 Key 一眼可辨，明文仍须进弹窗点眼睛 -->
-              <span v-if="c.api_key" class="cfg-key" title="密钥尾号，要看完整值请进入编辑页面点右侧眼睛">· {{ maskKey(c.api_key) }}</span>
+              {{ canManageCfg(c) ? (c.base_url || '未设置 Base URL') : '团队共享配置（管理员可见 Base URL）' }}
+              <!-- 列表只展示服务端掩码；编辑页同样不回读明文密钥。 -->
+              <span v-if="c.api_key_masked" class="cfg-key" title="服务端返回的密钥掩码">· {{ c.api_key_masked }}</span>
             </div>
           </div>
-          <div class="config-actions">
+          <div v-if="canManageCfg(c)" class="config-actions">
             <button
               class="btn btn-ghost btn-sm gen-test-btn"
               :disabled="!c.is_active || genTest.busy"
@@ -89,7 +91,7 @@
               <Loader2 v-if="genTest.busy && genTest.configId === c.id" :size="12" class="animate-spin" />
               <span v-else>生成测试</span>
             </button>
-            <button v-if="st.type === 'text'" class="btn btn-ghost btn-sm" @click="testExistingCfg(c)">连通</button>
+            <button v-if="st.type === 'text' || st.type === 'tts'" class="btn btn-ghost btn-sm" @click="testExistingCfg(c)">{{ st.type === 'tts' ? '试听' : '连通' }}</button>
             <label class="config-switch">
               <input type="checkbox" class="sr-only" :aria-label="`启用${c.name || st.label}配置`" :checked="c.is_active" @change="toggleCfg(c)">
               <span class="switch" :class="{ on: c.is_active }"></span>
@@ -97,6 +99,7 @@
             <button class="btn btn-ghost btn-sm" @click="startEditCfg(c)"><Pencil :size="13" /> 编辑</button>
             <button class="btn btn-danger btn-icon btn-sm" :aria-label="`删除${c.name || st.label}配置`" @click="delCfg(c.id)"><Trash2 :size="13" /></button>
           </div>
+          <span v-else class="tag">共享只读</span>
         </div>
         <div v-if="cfgListLoading" class="config-empty" role="status">正在加载配置…</div>
         <div v-else-if="cfgListError" class="config-empty" role="alert">
@@ -107,7 +110,7 @@
           <component :is="serviceIcons[st.type]" :size="26" />
           <h3>暂无{{ st.label }}服务</h3>
           <p>添加一份配置，使用推荐模板填写服务商、地址和模型。</p>
-          <button class="btn btn-primary btn-sm" @click="startAddCfg(st.type)"><Plus :size="13" /> 添加{{ st.label }}服务</button>
+          <button v-if="cfgCanManage !== false" class="btn btn-primary btn-sm" @click="startAddCfg(st.type)"><Plus :size="13" /> 添加{{ st.label }}服务</button>
         </div>
       </section>
     </div>
@@ -120,7 +123,7 @@ import { Plus, Pencil, Trash2, Loader2, Star, Power } from 'lucide-vue-next'
 const {
   aiCallEnabled, aiCallSubmitting, aiCallSwitchEl, onAiCallToggle,
   serviceTypes, serviceIcons, serviceTab, selectServiceTab, onServiceTabKeydown,
-  activeServiceTypes, serviceMeta, byType, countActive, maskKey,
+  activeServiceTypes, serviceMeta, byType, countActive, hasConfiguredKey, canManageCfg, cfgCanManage,
   isDefaultModel, setDefaultModel, startAddCfg, startEditCfg, toggleCfg, delCfg,
   cfgListLoading, cfgListError, loadCfgs, genTest, runGenerateTest, testExistingCfg,
 } = inject('settings-ctx')

@@ -50,6 +50,8 @@ const AGENT_SKILL_MAP: Record<string, string[]> = {
   ],
   // 小说自动分集的命名/概要规范
   novel_splitter: ['novel-splitter'],
+  // U1 创作导演：前缀下挂各创作风格技能（short-drama-hook 等）
+  director: ['director'],
 }
 
 /** 深度遍历 skills/，收集一切放着 SKILL.md 的目录（返回 `skills/<相对路径>`） */

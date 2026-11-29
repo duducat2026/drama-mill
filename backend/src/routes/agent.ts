@@ -26,11 +26,12 @@ import { buildAgentRequestContext } from '../agents/context.js'
 import { mastra } from '../mastra/index.js'
 import { success, badRequest } from '../utils/response.js'
 import { normalizeToolName, normalizeToolResult } from '../services/agent-run.js'
-import { getDramaOwned, assertEpisodeInDrama } from '../services/ownership.js'
+import { assertEpisodeForActor } from '../services/project-access.js'
 import { recordTextUsageFromResult } from '../services/cost.js'
 import { resolveTextConfigMeta } from '../services/ai.js'
 import { logTaskError, logTaskPayload, logTaskProgress, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 import agentAsync from './agent-async.js'
+import { projectActor } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
@@ -64,9 +65,8 @@ app.post('/:type/chat', async (c) => {
     logTaskError('Agent', agentType, { reason: 'missing drama_id or episode_id' })
     return badRequest(c, 'drama_id and episode_id are required')
   }
-  await getDramaOwned(Number(drama_id), user)
-  // 剧集必须归属当前用户且属于该项目：只校验项目会被「自己的项目 ID + 他人剧集 ID」绕过
-  await assertEpisodeInDrama(Number(episode_id), Number(drama_id), user)
+  const actor = projectActor(c)
+  await assertEpisodeForActor(actor, Number(episode_id), Number(drama_id), 'edit')
 
   const agent = mastra.getAgent(agentType)
   if (!agent) {
@@ -80,6 +80,7 @@ app.post('/:type/chat', async (c) => {
     episodeId: episode_id,
     dramaId: drama_id,
     userId: user.id,
+    workspaceId: actor.workspace?.id,
     modelOverride: typeof body.model === 'string' && body.model.trim() ? body.model : undefined,
     textConfigId: typeof body.config_id === 'number' ? body.config_id : undefined,
   })
@@ -96,9 +97,9 @@ app.post('/:type/chat', async (c) => {
     logTaskSuccess('Agent', agentType, { elapsedSeconds: elapsed })
 
     // 每轮 Agent 对话折一条文本用量进成本账
-    const costMeta = await resolveTextConfigMeta(user.id, body.config_id)
+    const costMeta = await resolveTextConfigMeta(user.id, body.config_id, actor.workspace?.id)
     await recordTextUsageFromResult(result, costMeta, {
-      userId: user.id, dramaId: Number(drama_id), episodeId: Number(episode_id), configId: costMeta?.configId, detail: `agent:${agentType}`,
+      userId: user.id, workspaceId: actor.workspace?.id, dramaId: Number(drama_id), episodeId: Number(episode_id), configId: costMeta?.configId, detail: `agent:${agentType}`,
     })
 
     const { toolCalls, toolResults } = summarizeTools(result)

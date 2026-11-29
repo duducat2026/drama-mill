@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import {
   Users, Image, Cpu, ScrollText, BookOpen, Clapperboard,
-  Video, Film, Activity, Coins, HardDrive, Gauge, Bot, ListOrdered, Library, Tags,
+  Video, Film, Activity, Coins, HardDrive, Gauge, Bot, ListOrdered, Library, Tags, Shapes,
 } from 'lucide-vue-next'
 
 const NAV_ITEMS = [
@@ -66,6 +66,7 @@ const NAV_ITEMS = [
   { path: '/admin/model-catalog', label: '模型目录价', icon: Tags },
   { path: '/admin/agents', label: 'Agent 配置', icon: Bot },
   { path: '/admin/assets', label: '资产管理', icon: Image },
+  { path: '/admin/official-assets', label: '官方主体', icon: Shapes },
   { path: '/admin/scripts', label: '平台剧本', icon: BookOpen },
   { path: '/admin/novels', label: '小说管理', icon: Library },
   { path: '/admin/storyboards', label: '平台分镜', icon: Clapperboard },

@@ -12,17 +12,22 @@ import { readDashScopeSources } from './helpers/dashscope-sources.mjs'
 const root = new URL('..', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
 
-test('AIConfig 携带配置内全部模型（models 数组），三处构造点一致', () => {
-  // 类型定义（两处镜像）：model 为首选默认模型，models 为分流候选全集
-  for (const p of ['src/services/ai.ts', 'src/services/adapters/types.ts']) {
-    const src = read(p)
-    assert.match(src, /models\?: string\[\]/)
-  }
-  // 构造点：启用配置/按 ID 取配置/重启恢复均填充 models（过滤非字符串空项）
+test('AIConfig 类型单一来源，运行配置构造保留全部模型与工作室', () => {
+  // 类型只在适配器契约声明，AI 配置共享层与运行层统一 re-export/引用
+  const types = read('src/services/adapters/types.ts')
+  assert.match(types, /export interface AIConfig/)
+  assert.match(types, /models\?: string\[\]/)
+  assert.match(types, /workspaceId\?: number \| null/)
+  assert.match(read('src/services/ai-config-shared.ts'), /export type \{ AIConfig \} from '\.\/adapters\/types\.js'/)
+
+  // 新调用与在途恢复都从同一 JSON 模型列表构造，并保留配置/工作室边界
   const ai = read('src/services/ai.ts')
-  assert.match(ai, /models: models\.filter\(\(m: any\) => typeof m === 'string' && m\.trim\(\)\)/)
-  const gen = readGenerationSources(root)
-  assert.match(gen, /models: models\.filter\(\(m: any\) => typeof m === 'string' && m\.trim\(\)\)/)
+  assert.match(ai, /const models = parseModels\(row\.model\)/)
+  assert.match(ai, /model: models\[0\] \|\| '',\n\s*models,/)
+  assert.match(ai, /workspaceId: row\.workspaceId/)
+  const selfheal = read('src/services/generation-selfheal.ts')
+  assert.match(selfheal, /parsed\.filter\(\(m: unknown\): m is string => typeof m === 'string' && !!m\.trim\(\)\)/)
+  assert.match(selfheal, /model: models\[0\] \|\| '', models, configId: row\.id, workspaceId: row\.workspaceId/)
 })
 
 test('cloud-tasks：模型在途量查询（PENDING + RUNNING 合计），失败即整体报错', () => {

@@ -20,7 +20,6 @@
  * 批量生产编排路由 — 一次上传多部小说，按顺序逐部完成分集与视频生产
  */
 import { Hono } from 'hono'
-import { eq, and, isNull } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
 import { success, created, badRequest, notFound, now } from '../utils/response.js'
 import { countChars, detectChapters } from '../services/novel-split.js'
@@ -32,6 +31,8 @@ import { getRateConfig } from '../utils/rate-config.js'
 import { getTaskQueueStats } from '../services/generation.js'
 import { aiCallGuard } from '../services/ai-switch.js'
 import { getTemplateUsable } from './novel-split-templates.js'
+import { accessibleDramaIds, getBatchForActor, grantFullProjectToCreator } from '../services/project-access.js'
+import { projectActor, workspacesEnabled, type ProjectCapability } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
@@ -40,15 +41,12 @@ function extOf(name: string): string {
   return i >= 0 ? name.slice(i).toLowerCase() : ''
 }
 
-/** 归属校验：批次不存在或非当前用户一律 404 */
-async function requireBatch(c: any): Promise<{ id: number; row: any } | null> {
+/** 归属校验：批次不存在、工作室不符或任一条目无权限一律 404 */
+async function requireBatch(c: any, capability: ProjectCapability = 'view'): Promise<{ id: number; row: any } | null> {
   const batchId = Number(c.req.param('id'))
-  const user = c.get('user')
   if (!batchId) return null
-  const [row] = await db.select().from(schema.productionBatches)
-    .where(and(eq(schema.productionBatches.id, batchId), isNull(schema.productionBatches.deletedAt)))
-  if (!row || row.userId !== user.id) return null
-  return { id: batchId, row }
+  const row = await getBatchForActor(projectActor(c), batchId, capability)
+  return row ? { id: batchId, row } : null
 }
 
 // GET /production-batch/rate-config — 各环节并发/速率配置与生成队列实况（注意：须先于 /:id 定义）
@@ -112,10 +110,12 @@ app.post('/upload', async (c) => {
         aspectRatio,
         status: 'draft',
         userId: user.id,
+        workspaceId: c.get('workspace').id,
         createdAt: ts,
         updatedAt: ts,
       })
       const dramaId = getInsertId(dramaRes)
+      if (c.get('workspace').type === 'team') await grantFullProjectToCreator(dramaId, c.get('workspace').id, user.id)
       // 2) 小说入库
       const novelRes = await db.insert(schema.novels).values({
         dramaId,
@@ -126,6 +126,7 @@ app.post('/upload', async (c) => {
         chapterCount: detectChapters(content).length,
         splitStatus: 'uploaded',
         userId: user.id,
+        workspaceId: c.get('workspace').id,
         createdAt: ts,
         updatedAt: ts,
       })
@@ -139,11 +140,11 @@ app.post('/upload', async (c) => {
 
   if (!items.length) return badRequest(c, `全部文件上传失败：${errors.map(e => `${e.file_name}(${e.error})`).join('；')}`)
 
-  const batchId = await createBatch(user.id, items, targetChars, splitPrompt, { mode: batchMode, splitMode, paragraphsPerEpisode })
+  const batchId = await createBatch(user.id, items, targetChars, splitPrompt, { mode: batchMode, splitMode, paragraphsPerEpisode, workspaceId: c.get('workspace').id })
   let started = false
   // 两步走模式下拆分是第一步，建批即启动拆分；full 模式由 auto_start 决定是否立即启动
   if (batchMode === 'split_only' || String(body['auto_start'] || '') === '1') {
-    started = startBatch(batchId).started
+    started = startBatch(batchId, user.id).started
   }
   return created(c, { batch_id: batchId, mode: batchMode, status: started ? 'running' : 'pending', uploaded, errors })
 })
@@ -151,12 +152,13 @@ app.post('/upload', async (c) => {
 // GET /production-batch — 我的批次列表
 app.get('/', async (c) => {
   const user = c.get('user')
-  return success(c, await listBatches(user.id))
+  const dramaIds = await accessibleDramaIds(projectActor(c), 'view')
+  return success(c, await listBatches(user.id, c.get('workspace').id, workspacesEnabled(), dramaIds))
 })
 
 // GET /production-batch/:id — 批次详情（条目 + 实时生产环节快照）
 app.get('/:id', async (c) => {
-  const found = await requireBatch(c)
+  const found = await requireBatch(c, 'view')
   if (!found) return notFound(c, '批次不存在')
   const detail = await getBatchDetail(found.id)
   if (!detail) return notFound(c, '批次不存在')
@@ -167,12 +169,12 @@ app.get('/:id', async (c) => {
 app.post('/:id/start', async (c) => {
   const blocked = aiCallGuard(c)
   if (blocked) return blocked
-  const found = await requireBatch(c)
+  const found = await requireBatch(c, 'edit')
   if (!found) return notFound(c, '批次不存在')
   if (['running'].includes(found.row.status) && isBatchLoopActive(found.id)) {
     return success(c, { status: 'running', already_running: true })
   }
-  const res = startBatch(found.id)
+  const res = startBatch(found.id, c.get('user').id)
   return success(c, { status: 'running', ...res })
 })
 
@@ -181,18 +183,18 @@ app.post('/:id/start', async (c) => {
 app.post('/:id/produce', async (c) => {
   const blocked = aiCallGuard(c)
   if (blocked) return blocked
-  const found = await requireBatch(c)
+  const found = await requireBatch(c, 'edit')
   if (!found) return notFound(c, '批次不存在')
   if (found.row.status === 'running' && isBatchLoopActive(found.id)) {
     return success(c, { status: 'running', already_running: true })
   }
-  const res = await produceBatch(found.id)
+  const res = await produceBatch(found.id, c.get('user').id)
   return success(c, { status: 'running', mode: 'full', ...res })
 })
 
 // POST /production-batch/:id/pause — 暂停（当前部在检查点停下，不打断在途上游任务）
 app.post('/:id/pause', async (c) => {
-  const found = await requireBatch(c)
+  const found = await requireBatch(c, 'edit')
   if (!found) return notFound(c, '批次不存在')
   const paused = pauseBatch(found.id)
   if (!paused) return badRequest(c, '当前没有正在运行的批次')
@@ -201,7 +203,7 @@ app.post('/:id/pause', async (c) => {
 
 // POST /production-batch/:id/cancel — 取消（未开始的条目标记 cancelled，正在生产的部会在检查点停下）
 app.post('/:id/cancel', async (c) => {
-  const found = await requireBatch(c)
+  const found = await requireBatch(c, 'edit')
   if (!found) return notFound(c, '批次不存在')
   const cancelled = cancelBatch(found.id)
   if (!cancelled) return badRequest(c, '当前没有正在运行的批次')

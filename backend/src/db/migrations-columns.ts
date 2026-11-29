@@ -15,7 +15,7 @@ async function columnExists(pool: Pool, table: string, column: string): Promise<
   return (rows as unknown[]).length > 0
 }
 
-async function ensureColumn(pool: Pool, table: string, column: string, ddl: string) {
+export async function ensureColumn(pool: Pool, table: string, column: string, ddl: string) {
   if (await columnExists(pool, table, column)) return
   await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN ${ddl}`)
 }
@@ -25,12 +25,12 @@ async function indexExists(pool: Pool, table: string, indexName: string): Promis
   return (rows as unknown[]).length > 0
 }
 
-async function ensureIndex(pool: Pool, table: string, indexName: string, columns: string) {
+export async function ensureIndex(pool: Pool, table: string, indexName: string, columns: string) {
   if (await indexExists(pool, table, indexName)) return
   await pool.query(`ALTER TABLE \`${table}\` ADD INDEX \`${indexName}\` (${columns})`)
 }
 
-async function ensureUniqueIndex(pool: Pool, table: string, indexName: string, columns: string) {
+export async function ensureUniqueIndex(pool: Pool, table: string, indexName: string, columns: string) {
   if (await indexExists(pool, table, indexName)) return
   await pool.query(`ALTER TABLE \`${table}\` ADD UNIQUE INDEX \`${indexName}\` (${columns})`)
 }
@@ -164,4 +164,57 @@ export async function ensureSchemaColumns(pool: Pool) {
   // 1.98) video_merges 补排序对齐复合索引：拼接成片列表 WHERE deleted_at IS NULL + ORDER BY created_at DESC, id DESC
   // 此前仅有 episode_id/user_id 索引，每请求全匹配集 filesort（对齐 1.97 治理，勿删——单列索引不覆盖双列排序）
   await ensureIndex(pool, 'video_merges', 'idx_video_merges_created_id', 'created_at, id')
+
+  // 1.99) U6 镜头参数结构化：分镜补构图/光线/反向提示词/智能扩写开关/扩写产物五列
+  // （旧行全空/0 = composeShotPrompt 短路透传，生成行为与升级前一致）
+  await ensureColumn(pool, 'storyboards', 'composition', 'composition VARCHAR(64)')
+  await ensureColumn(pool, 'storyboards', 'lighting', 'lighting VARCHAR(64)')
+  await ensureColumn(pool, 'storyboards', 'negative_prompt', 'negative_prompt TEXT')
+  await ensureColumn(pool, 'storyboards', 'prompt_extend', 'prompt_extend TINYINT NOT NULL DEFAULT 0')
+  await ensureColumn(pool, 'storyboards', 'extended_prompt', 'extended_prompt TEXT')
+
+  // 1.100) U1 对话式创作 Agent：消费确认闸门阈值（元），预估成本超阈必须人工确认
+  await ensureColumn(pool, 'users', 'agent_confirm_threshold', 'agent_confirm_threshold DOUBLE NOT NULL DEFAULT 10')
+
+  // 1.101) U2 三层主体资产库：三表加列（主体/官方行归属）+ drama_id 放宽 NULL + 索引
+  for (const table of ['characters', 'scenes', 'props']) {
+    await ensureColumn(pool, table, 'user_id', 'user_id INT')
+    await ensureColumn(pool, table, 'is_public', 'is_public TINYINT NOT NULL DEFAULT 0')
+    await ensureColumn(pool, table, 'origin', "origin VARCHAR(16) NOT NULL DEFAULT 'created'")
+    await ensureColumn(pool, table, 'official_key', 'official_key VARCHAR(64)')
+    await ensureColumn(pool, table, 'folder', 'folder VARCHAR(64)')
+    await ensureColumn(pool, table, 'voice_id', 'voice_id VARCHAR(64)')
+    await ensureColumn(pool, table, 'biography', 'biography TEXT')
+    await ensureColumnNullable(pool, table, 'drama_id', 'INT') // 主体行无项目归属
+    await ensureIndex(pool, table, `idx_${table}_owner`, 'user_id, deleted_at')
+    await ensureUniqueIndex(pool, table, `uk_${table}_official`, 'official_key') // NULL 不参与唯一约束
+  }
+
+  // 1.102) U3 音频链路：项目级旁白音色（存 voices.key）、TTS 字符数计费入账列
+  await ensureColumn(pool, 'dramas', 'narrator_voice_id', 'narrator_voice_id VARCHAR(64)')
+  await ensureColumn(pool, 'usage_records', 'char_count', 'char_count INT')
+
+  // 1.103) U4 轻量剪辑台：工程单持久化到 episodes；NULL = 尚未创建
+  await ensureColumn(pool, 'episodes', 'edit_config_json', 'edit_config_json JSON')
+
+  // 1.104) U5 出海套件：重制配置、风格地区、非媒体任务 episode 关联与索引
+  await ensureColumn(pool, 'episodes', 'remake_config_json', 'remake_config_json JSON')
+  await ensureColumn(pool, 'style_presets', 'region', 'region VARCHAR(32)')
+  await ensureColumn(pool, 'sys_task', 'episode_id', 'episode_id INT')
+  await ensureIndex(pool, 'sys_task', 'idx_sys_task_episode_type_status', 'episode_id, type, status')
+
+  // 1.105) U7 开放 API：任务来源、作业关联、Key 关联与审计索引（全部可空，旧任务不受影响）
+  await ensureColumn(pool, 'sys_task', 'source', 'source VARCHAR(16)')
+  await ensureColumn(pool, 'sys_task', 'open_job_id', 'open_job_id BIGINT')
+  await ensureIndex(pool, 'sys_task', 'idx_sys_task_open_job_id', 'open_job_id')
+  await ensureColumn(pool, 'usage_records', 'open_job_id', 'open_job_id BIGINT')
+  await ensureColumn(pool, 'usage_records', 'api_key_id', 'api_key_id INT')
+  await ensureIndex(pool, 'usage_records', 'idx_usage_records_open_job_id', 'open_job_id')
+  await ensureIndex(pool, 'usage_records', 'idx_usage_records_api_key_created', 'api_key_id, created_at')
+  await ensureColumn(pool, 'audit_logs', 'api_key_id', 'api_key_id INT')
+  await ensureColumn(pool, 'audit_logs', 'open_job_id', 'open_job_id BIGINT')
+  await ensureIndex(pool, 'audit_logs', 'idx_audit_logs_api_key_id', 'api_key_id')
+  await ensureIndex(pool, 'audit_logs', 'idx_audit_logs_open_job_id', 'open_job_id')
+  // Playground 的 api_key_id 为 NULL，无法依赖 Key 维度唯一索引；补租户维度查重索引
+  await ensureIndex(pool, 'open_jobs', 'idx_open_jobs_user_token', 'user_id, source, client_token')
 }

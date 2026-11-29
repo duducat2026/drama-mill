@@ -33,12 +33,16 @@
       <div class="settings-content">
         <!-- ===== AI 服务配置 ===== -->
         <LazySettingsAiPanel v-if="tab === 'ai'" />
+        <!-- ===== 工作室与团队 ===== -->
+        <LazySettingsWorkspacePanel v-else-if="tab === 'workspace'" />
         <!-- ===== 后台看门狗 ===== -->
         <LazySettingsWatchdogPanel v-else-if="tab === 'watchdogs'" class="settings-scroll" />
         <!-- ===== 风格预设 ===== -->
         <LazySettingsStylesPanel v-else-if="tab === 'styles'" />
         <!-- ===== 模型价格 ===== -->
         <LazySettingsPricesPanel v-else-if="tab === 'prices'" />
+        <!-- ===== 开放 API 凭证 ===== -->
+        <LazyOpenApiKeyManager v-else-if="tab === 'open-api'" />
       </div>
     </div>
 
@@ -69,7 +73,7 @@
 </template>
 
 <script setup>
-import { Plus, Pencil, Trash2, Loader2, Cpu, Palette, Star, Power, AlertTriangle, TimerReset, Eye, EyeOff, Copy, ArrowLeft, FileText, Image, Video, Coins } from 'lucide-vue-next'
+import { Plus, Pencil, Trash2, Loader2, Cpu, Palette, Star, Power, AlertTriangle, TimerReset, ArrowLeft, FileText, Image, Video, Coins, KeyRound, Building2 } from 'lucide-vue-next'
 // 六个 settings 面板/编辑器/弹层走 <Lazy*> 自动导入分包：切面板才按需拉 chunk，
 // SSR 首屏与 hydration 由 Nuxt lazy-components 机制兜底，勿改回显式 import。
 import { useSettingsPage } from '~/composables/settings/useSettingsPage'
@@ -77,11 +81,14 @@ import { useSettingsPage } from '~/composables/settings/useSettingsPage'
 // 列表与独立表单复用配置逻辑，路径变化时重建页面，查询参数切换 Tab 不重建。
 definePageMeta({ key: route => route.path })
 // id 顺序与 useSettingsPage 的 SETTINGS_TAB_IDS 保持一致（tab 已进 URL，测试做等值校验）
+const { t } = useI18n()
 const baseTabs = [
   { id: 'ai', label: 'AI 服务', icon: Cpu },
+  { id: 'workspace', label: '工作室', icon: Building2 },
   { id: 'prices', label: '模型价格', icon: Coins },
   { id: 'watchdogs', label: '后台看门狗', icon: TimerReset },
   { id: 'styles', label: '风格预设', icon: Palette },
+  { id: 'open-api', label: t('openApi.keys.tab'), icon: KeyRound },
 ]
 // 页面级共享状态由门面 composable 持有并 provide 给各面板子组件。
 const {

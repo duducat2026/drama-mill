@@ -18,9 +18,8 @@
 
 import { Hono } from 'hono'
 import { db, schema } from '../../db/index.js'
-import { maskApiKey } from '../../services/cloud-tasks.js'
+import { sanitizeAiConfig } from '../../services/ai-config-redaction.js'
 import { badRequest, success } from '../../utils/response.js'
-import { toSnakeCase } from '../../utils/transform.js'
 import { and, count, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { pageOf, tooDeep } from './shared.js'
 import { cachedTotal, countKey } from './count-cache.js'
@@ -72,8 +71,7 @@ app.get('/ai-configs', async (c) => {
     page,
     page_size: pageSize,
     items: rows.map(r => ({
-      ...toSnakeCase(r),
-      api_key: maskApiKey(r.apiKey),
+      ...sanitizeAiConfig(r),
       username: r.userId ? users.get(r.userId)?.username ?? null : null,
     })),
   })

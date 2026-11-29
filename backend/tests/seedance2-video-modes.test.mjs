@@ -139,10 +139,11 @@ test('image/video generation tasks are unified into a single sys_task table', ()
 
   // 路由与服务只操作 sys_task（统一 /tasks 入口，type 过滤已下推到 SQL WHERE）
   const tasksRoute = readTasksRouteSources(new URL('..', import.meta.url))
-  const service = readGenerationSources(root)
+  const queue = read('src/services/generation-queue.ts')
   assert.match(tasksRoute, /schema\.sysTask/)
   assert.match(tasksRoute, /eq\(schema\.sysTask\.type, type\)/)
-  assert.match(service, /db\.insert\(schema\.sysTask\)/)
+  assert.match(queue, /reserveTaskUsage\(/)
+  assert.match(queue, /tx\.insert\(schema\.sysTask\)/)
 
   assert.match(envExample, /PUBLIC_BASE_URL/)
 })

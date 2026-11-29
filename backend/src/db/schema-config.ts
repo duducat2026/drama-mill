@@ -21,7 +21,6 @@
  */
 import { mysqlTable, text, int, double, boolean, primaryKey, varchar, mediumtext, bigint, uniqueIndex, index } from 'drizzle-orm/mysql-core'
 
-
 export const aiServiceConfigs = mysqlTable('ai_service_configs', {
   id: int('id').primaryKey().autoincrement(),
   serviceType: varchar('service_type', { length: 64 }).notNull(),
@@ -37,10 +36,13 @@ export const aiServiceConfigs = mysqlTable('ai_service_configs', {
   isActive: boolean('is_active').default(true),
   settings: text('settings'),
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   // 注意: 此表无 deleted_at
-})
+}, (t) => [
+  index('idx_ai_service_configs_workspace').on(t.workspaceId),
+])
 
 export const aiServiceProviders = mysqlTable('ai_service_providers', {
   id: int('id').primaryKey().autoincrement(),
@@ -62,43 +64,19 @@ export const stylePresets = mysqlTable('style_presets', {
   value: varchar('value', { length: 64 }).notNull(),
   prompt: text('prompt').notNull(),
   description: text('description'),
+  region: varchar('region', { length: 32 }),
   sortOrder: int('sort_order').default(0),
   isActive: boolean('is_active').default(true),
   // 多租户：NULL = 系统内置（全局共享，仅 admin 可改），否则为该用户的私有风格
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   // 注意: 此表无 deleted_at（硬删除），(value, user_id) 唯一索引见 DDL；
   // 系统内置行（user_id NULL）不受该索引约束，由路由层查重兜底
 })
 
-// 统一生成任务表：图片/视频生成共用，type 区分，生成参数存 params(JSON)
-export const sysTask = mysqlTable('sys_task', {
-  id: int('id').primaryKey().autoincrement(),
-  type: varchar('type', { length: 16 }).notNull(), // image | video
-  storyboardId: int('storyboard_id'),
-  dramaId: int('drama_id'),
-  sceneId: int('scene_id'),
-  characterId: int('character_id'),
-  propId: int('prop_id'),
-  provider: varchar('provider', { length: 64 }),
-  prompt: text('prompt'),
-  model: text('model'),
-  // image: {size, frameType, referenceImages[]}
-  // video: {referenceMode, referenceImageUrls[], referenceVideoUrls[], referenceAudioUrls[], generateAudio, duration, aspectRatio}
-  params: text('params'),
-  taskId: text('task_id'),
-  resultUrl: text('result_url'),
-  localPath: text('local_path'),
-  status: varchar('status', { length: 64 }).default('processing'),
-  errorMsg: text('error_msg'),
-  // 重试计数：自动恢复重提时递增（达上限停止自动重提），手动重试重置为 0 重新计次
-  retryCount: int('retry_count').default(0),
-  userId: int('user_id'),
-  createdAt: varchar('created_at', { length: 64 }).notNull(),
-  updatedAt: varchar('updated_at', { length: 64 }).notNull(),
-  completedAt: varchar('completed_at', { length: 64 }),
-})
+// sysTask/usageRecords 已迁往 schema-tasks.ts，经 schema.ts 聚合导出
 
 // 运行时动态配置键值表：管理后台可在线修改的运行参数（如失败任务自动重提上限），无需重启即时生效
 export const sysConfig = mysqlTable('sys_config', {
@@ -126,21 +104,7 @@ export const videoMerges = mysqlTable('video_merges', {
   deletedAt: varchar('deleted_at', { length: 64 }),
 })
 
-export const props = mysqlTable('props', {
-  id: int('id').primaryKey().autoincrement(),
-  dramaId: int('drama_id').notNull(),
-  name: text('name').notNull(),
-  type: text('type'),
-  description: text('description'),
-  prompt: text('prompt'),
-  finalPrompt: text('final_prompt'),
-  imageUrl: text('image_url'),
-  referenceImages: text('reference_images'),
-  localPath: text('local_path'),
-  createdAt: varchar('created_at', { length: 64 }).notNull(),
-  updatedAt: varchar('updated_at', { length: 64 }).notNull(),
-  deletedAt: varchar('deleted_at', { length: 64 }),
-})
+// U2：props 表定义已迁往 schema-subjects.ts（加列 + dramaId 放宽），经 schema.ts 聚合再导出
 
 export const assets = mysqlTable('assets', {
   id: int('id').primaryKey().autoincrement(),
@@ -188,6 +152,7 @@ export const users = mysqlTable('users', {
   assetWatchdogEnabled: boolean('asset_watchdog_enabled').default(false),
   // token 版本号（默认 0）：改密/登出/管理员重置口令时 +1，鉴权中间件比对不一致即判旧 token 失效
   tokenVersion: int('token_version').notNull().default(0),
+  agentConfirmThreshold: double('agent_confirm_threshold').notNull().default(10), // U1 消费确认闸门阈值（元）
   lastLoginAt: varchar('last_login_at', { length: 64 }),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
@@ -196,6 +161,7 @@ export const users = mysqlTable('users', {
 export const auditLogs = mysqlTable('audit_logs', {
   id: int('id').primaryKey().autoincrement(),
   userId: int('user_id'),
+  workspaceId: int('workspace_id'),
   username: varchar('username', { length: 64 }),
   role: varchar('role', { length: 16 }),
   method: varchar('method', { length: 16 }).notNull(),
@@ -204,6 +170,8 @@ export const auditLogs = mysqlTable('audit_logs', {
   detail: text('detail'),
   ip: varchar('ip', { length: 64 }),
   status: int('status'),
+  apiKeyId: int('api_key_id'),
+  openJobId: bigint('open_job_id', { mode: 'number' }),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
 })
 
@@ -253,28 +221,12 @@ export const userModelPrices = mysqlTable('user_model_prices', {
   index('idx_ump_user_id').on(t.userId),
 ])
 
-export const usageRecords = mysqlTable('usage_records', {
-  id: int('id').primaryKey().autoincrement(),
-  userId: int('user_id'),
-  dramaId: int('drama_id'),
-  episodeId: int('episode_id'),
-  configId: int('config_id'),
-  serviceType: varchar('service_type', { length: 16 }).notNull(),
-  provider: varchar('provider', { length: 64 }),
-  model: varchar('model', { length: 128 }),
-  inputTokens: int('input_tokens'),
-  outputTokens: int('output_tokens'),
-  imageCount: int('image_count'),
-  videoSeconds: double('video_seconds'),
-  cost: double('cost').default(0),
-  priceMissing: boolean('price_missing').default(false),
-  detail: text('detail'),
-  createdAt: varchar('created_at', { length: 64 }).notNull(),
-})
+// usageRecords 已迁往 schema-tasks.ts，经 schema.ts 聚合导出
 
 export const productionBatches = mysqlTable('production_batches', {
   id: int('id').primaryKey().autoincrement(),
   userId: int('user_id').notNull(),
+  workspaceId: int('workspace_id'),
   status: varchar('status', { length: 32 }).notNull().default('pending'),
   targetChars: int('target_chars'),
   // 拆分提示词快照（建批时自模版复制，模版后续修改/删除不影响在途批次）

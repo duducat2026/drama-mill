@@ -19,6 +19,12 @@
 // 统一生成任务（图片/视频）API（经门面 ~/composables/useApi 汇总导出）
 import { api } from './core'
 
+// 成本双轨预估（U6）：提交前按「目录刊例价 / 用户折后价」两档试算，仅读价不提交任务
+export const estimateAPI = {
+  video: (d: { model?: string; configId?: number; count: number; duration: number }) =>
+    api.post<any>('/estimate/video', d),
+}
+
 export const taskAPI = {
   generate: (d: any) => api.post('/tasks', d),
   get: (id: number) => api.get(`/tasks/${id}`),

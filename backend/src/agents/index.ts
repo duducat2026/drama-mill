@@ -29,6 +29,7 @@ import { scriptTools } from './tools/script-tools.js'
 import { extractTools } from './tools/extract-tools.js'
 import { storyboardTools } from './tools/storyboard-tools.js'
 import { imagePromptTools } from './tools/image-prompt-tools.js'
+import { directorTools } from './tools/director-tools.js'
 import { loadAgentSkills, skillWorkspaces } from './skills.js'
 import { loadAgentPromptFile } from './prompts.js'
 import { DEFAULT_PROMPTS, validAgentTypes } from './prompts-defaults.js'
@@ -49,6 +50,8 @@ const AGENT_TOOLS: Record<string, Record<string, any>> = {
   extractor: extractTools,
   storyboard_breaker: storyboardTools,
   prompt_generator: promptGeneratorTools,
+  // U1 对话式创作入口：只读工具面，写库动作全部走计划确认闸门后的服务端编排器
+  director: directorTools,
 }
 
 /**
@@ -76,6 +79,7 @@ function buildModel(type: string) {
       pick('modelOverride') as string | undefined,
       pick('textConfigId') as number | undefined,
       (pick('userId') as number | undefined) ?? null,
+      (pick('workspaceId') as number | undefined) ?? null,
     )
   }
 }

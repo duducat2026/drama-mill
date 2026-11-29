@@ -54,11 +54,11 @@ export async function createBatch(
   items: Array<{ novelId: number; dramaId: number }>,
   targetChars?: number,
   splitPrompt?: string,
-  opts: { mode?: BatchMode; splitMode?: 'chars' | 'paragraphs'; paragraphsPerEpisode?: number } = {},
+  opts: { mode?: BatchMode; splitMode?: 'chars' | 'paragraphs'; paragraphsPerEpisode?: number; workspaceId?: number } = {},
 ): Promise<number> {
   const ts = now()
   const res = await db.insert(schema.productionBatches).values({
-    userId, status: 'pending', targetChars: targetChars || null, splitPrompt: splitPrompt || null,
+    userId, workspaceId: opts.workspaceId ?? null, status: 'pending', targetChars: targetChars || null, splitPrompt: splitPrompt || null,
     mode: opts.mode === 'split_only' ? 'split_only' : 'full',
     splitMode: opts.splitMode === 'paragraphs' ? 'paragraphs' : 'chars',
     paragraphsPerEpisode: opts.splitMode === 'paragraphs' && opts.paragraphsPerEpisode ? Math.round(opts.paragraphsPerEpisode) : null,
@@ -71,21 +71,21 @@ export async function createBatch(
   return batchId
 }
 
-export function startBatch(batchId: number): { started: boolean; already_running?: boolean } {
+export function startBatch(batchId: number, operatorUserId?: number): { started: boolean; already_running?: boolean } {
   if (isLoopActive(batchId)) return { started: false, already_running: true }
-  void setBatchStatus(batchId, 'running', { started: true }).then(() => startLoop(batchId))
+  void setBatchStatus(batchId, 'running', { started: true }).then(() => startLoop(batchId, operatorUserId))
   return { started: true }
 }
 
 /** 两步走第二步：拆分完成确认后启动创作生产 — 将 split_only 批次改回 full 再启动主循环（幂等：已是 full 直接启动） */
-export async function produceBatch(batchId: number): Promise<{ started: boolean; already_running?: boolean }> {
+export async function produceBatch(batchId: number, operatorUserId?: number): Promise<{ started: boolean; already_running?: boolean }> {
   const row = await getBatchRow(batchId)
   if (!row) throw new Error('批次不存在')
   if (row.mode === 'split_only') {
     await db.update(schema.productionBatches).set({ mode: 'full', updatedAt: now() })
       .where(eq(schema.productionBatches.id, batchId))
   }
-  return startBatch(batchId)
+  return startBatch(batchId, operatorUserId)
 }
 
 /** 暂停批次：同步停住正在生产的短剧（在步骤检查点停下，续跑时可恢复） */
@@ -109,7 +109,7 @@ export async function resumeRunningBatches() {
       .where(and(eq(schema.productionBatches.status, 'running'), isNull(schema.productionBatches.deletedAt)))
     for (const row of rows) {
       logTaskProgress('ProductionBatch', 'resume', { batchId: row.id })
-      startLoop(row.id)
+      startLoop(row.id, row.userId)
     }
   } catch (err: any) {
     logTaskError('ProductionBatch', 'resume', { error: err?.message })

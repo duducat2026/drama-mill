@@ -127,6 +127,8 @@ async function buildVideoRequest(config: AIConfig, record: SysTaskRecord, params
     referenceVideoUrls: refVideos.length ? JSON.stringify(refVideos) : null,
     referenceAudioUrls: refAudios.length ? JSON.stringify(refAudios) : null,
     generateAudio: params.generateAudio,
+    // U6：反向提示词透传（仅原生 provider 在入队时被赋结构化值，其余已拼后缀）
+    negativePrompt: params.negativePrompt || undefined,
     duration: params.duration,
     aspectRatio: params.aspectRatio,
     resolution: params.resolution,

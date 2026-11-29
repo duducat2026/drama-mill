@@ -44,16 +44,18 @@ test('users schema and migration carry ai_call_enabled column (default on)', () 
 test('config resolution choke point blocks new calls but not in-flight resume', () => {
   const ai = read('src/services/ai.ts')
 
-  // 文本/图片/视频共用 getActiveConfig 作为唯一入口，开关在此拦截
-  const active = ai.slice(ai.indexOf('export async function getActiveConfig'), ai.indexOf('export async function getResumeConfig'))
-  assert.match(active, /await assertAiCallEnabled\(userId\)/)
-  assert.match(active, /return loadActiveConfig\(serviceType, userId\)/)
+  // 文本/图片/视频共用 getActiveConfigForScope 作为唯一入口，开关在此拦截
+  const active = ai.slice(ai.indexOf('export async function getActiveConfigForScope'), ai.indexOf('export async function getActiveConfig('))
+  assert.match(active, /await assertAiCallEnabled\(input\.userId\)/)
+  assert.match(active, /return scope \? loadActiveConfig\(serviceType, scope\) : null/)
+  assert.match(ai, /return getActiveConfigForScope\(serviceType, \{ userId, workspaceId \}\)/)
   // 在途任务恢复走 getResumeConfig：不过开关，避免误伤已计费任务
-  const resume = ai.slice(ai.indexOf('export async function getResumeConfig'), ai.indexOf('async function loadActiveConfig'))
-  assert.match(resume, /return loadActiveConfig\(serviceType, userId\)/)
+  const resume = ai.slice(ai.indexOf('export async function getResumeConfig'), ai.indexOf('export async function getTextConfig'))
+  assert.match(resume, /resolveAiConfigResumeScope\(\{ userId, workspaceId \}\)/)
+  assert.match(resume, /return loadActiveConfig\(serviceType, scope, true\)/)
   assert.doesNotMatch(resume, /assertAiCallEnabled/)
-  // 按集锁定的配置同样按归属人判定
-  assert.match(ai, /await assertAiCallEnabled\(row\.userId\)/)
+  // 按集锁定的配置同样按调用者与当前工作室判定
+  assert.match(ai, /await assertAiCallEnabled\(callerUserId \?\? row\.userId\)/)
 })
 
 test('generation queue blocks every submit path', () => {
@@ -65,9 +67,11 @@ test('generation queue blocks every submit path', () => {
   // 手动重试即时拒绝
   assert.match(gen, /await assertAiCallEnabled\(record\.userId\)/)
   // 恢复链路用 getResumeConfig（不拦截在途任务），且不替换成 getActiveConfig（拆分后 import 分布在 queue/selfheal 模块）
-  assert.match(gen, /import \{ getResumeConfig, parseConfigQpm \} from '\.\/ai\.js'/)
-  assert.doesNotMatch(gen, /import \{[^}]*\bgetActiveConfig\b[^}]*\bgetResumeConfig[^}]*\} from '\.\/ai\.js'/)
-  assert.match(gen, /const fallback = await getResumeConfig\(record\.type as TaskType, record\.userId \?\? undefined\)/)
+  assert.match(gen, /import \{ getResumeConfig, parseConfigQpm, parseConfigTemperature \} from '\.\/ai\.js'/)
+  const resumeImport = gen.match(/import \{([^}]*\bgetResumeConfig\b[^}]*)\} from '\.\/ai\.js'/)?.[1] || ''
+  assert.ok(resumeImport)
+  assert.doesNotMatch(resumeImport, /\bgetActiveConfig\b/)
+  assert.match(gen, /const fallback = await getResumeConfig\(record\.type as TaskType, record\.userId \?\? undefined, record\.workspaceId\)/)
 })
 
 test('watchdogs soft-skip disabled users instead of writing failures', () => {

@@ -25,6 +25,7 @@ import { db, getInsertId, schema } from '../../db/index.js'
 import { eq } from 'drizzle-orm'
 import { now } from '../../utils/response.js'
 import { logTaskProgress, logTaskSuccess } from '../../utils/task-logger.js'
+import { invalidateEpisodeTranslations, invalidateStoryboardTranslations } from '../../services/translate-source.js'
 import {
   requireIds,
   storyboardFields,
@@ -81,6 +82,7 @@ export const saveStoryboards = createTool({
       shotNumbers: storyboards.map(sb => sb.shot_number).join(','),
     })
     if (replace_existing === true) {
+      await invalidateEpisodeTranslations(episodeId)
       const existingStoryboardRows = await db.select().from(schema.storyboards)
         .where(eq(schema.storyboards.episodeId, episodeId))
       for (const storyboardId of existingStoryboardRows.map(sb => sb.id)) {
@@ -103,6 +105,7 @@ export const saveStoryboards = createTool({
       await validateStoryboardBindings(episodeId, dramaId, sb.scene_id, sb.character_ids, sb.prop_ids)
       const existingId = shotToId.get(sb.shot_number)
       if (existingId !== undefined) {
+        await invalidateStoryboardTranslations(existingId)
         await db.update(schema.storyboards).set({
           title: sb.title, shotType: sb.shot_type,
           angle: sb.angle, movement: sb.movement,
@@ -238,6 +241,9 @@ export const updateStoryboard = createTool({
     if ('description' in fields) updates.description = fields.description
     if ('scene_id' in fields) updates.sceneId = fields.scene_id
     if ('duration' in fields) updates.duration = fields.duration
+    if ('description' in fields && fields.description !== storyboard.description) {
+      await invalidateStoryboardTranslations(storyboard_id)
+    }
     await db.update(schema.storyboards).set(updates).where(eq(schema.storyboards.id, storyboard_id))
     if ('character_ids' in fields) await syncStoryboardCharacters(storyboard_id, fields.character_ids || [])
     if ('prop_ids' in fields) await syncStoryboardProps(storyboard_id, fields.prop_ids || [])

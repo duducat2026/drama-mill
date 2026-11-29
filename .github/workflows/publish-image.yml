@@ -1,0 +1,76 @@
+name: Publish GHCR Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 输入 PUBLISH 确认推送公开镜像
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+# 仓库管理员应为 ghcr-publish 环境配置必需审批人；本流程不会由标签自动触发。
+jobs:
+  publish:
+    if: inputs.confirm == 'PUBLISH'
+    runs-on: ubuntu-latest
+    environment: ghcr-publish
+    timeout-minutes: 60
+    steps:
+      - name: 检出待发布版本
+        uses: actions/checkout@v4
+      - name: 校验并提取发布信息
+        id: release
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          [[ "$RELEASE_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || {
+            echo 'GHCR 发布必须选择 vX.Y.Z 标签，不能从分支发布。' >&2
+            exit 1
+          }
+          printf 'tag=%s\n' "${RELEASE_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          if [[ "${RELEASE_REF#refs/tags/}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf 'stable=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'stable=false\n' >> "$GITHUB_OUTPUT"
+          fi
+          printf 'revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'image=ghcr.io/%s\n' "${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          printf 'source=%s/%s\n' "$SERVER_URL" "$REPOSITORY" >> "$GITHUB_OUTPUT"
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 生成镜像元数据
+        id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.release.outputs.image }}
+          tags: |
+            type=raw,value=${{ steps.release.outputs.tag }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.stable }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.release.outputs.tag }}
+            org.opencontainers.image.revision=${{ steps.release.outputs.revision }}
+            org.opencontainers.image.source=${{ steps.release.outputs.source }}
+      - name: 配置 QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: 配置 Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: 构建并推送多架构镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -41,24 +41,24 @@ export { getEpisodeAssets }
 
 // ─── 7 个步骤实现（均幂等：先查 DB 判定已完成则跳过） ───
 
-export async function stepScriptRewrite(ep: EpisodeRow, dramaId: number, userId?: number) {
+export async function stepScriptRewrite(ep: EpisodeRow, dramaId: number, userId?: number, workspaceId?: number) {
   if (ep.scriptContent) return
   if (!ep.content) throw new Error('缺少原文内容，无法改写剧本')
   // 耗时打点：script_rewrite；成本采集：按实际解析到的文本配置记录用量
   const result = await withTiming(ep.id, dramaId, 'script_rewrite', () =>
-    executeAgentRun('script_rewriter', '请读取剧本并改写为格式化剧本，然后保存', { episodeId: ep.id, dramaId, userId }))
-  const costMeta = await resolveTextConfigMeta(userId)
+    executeAgentRun('script_rewriter', '请读取剧本并改写为格式化剧本，然后保存', { episodeId: ep.id, dramaId, userId, workspaceId }))
+  const costMeta = await resolveTextConfigMeta(userId, undefined, workspaceId)
   await recordTextUsageFromResult(result, costMeta, {
-    userId, dramaId, episodeId: ep.id, configId: costMeta?.configId, detail: 'script_rewrite',
+    userId, workspaceId, dramaId, episodeId: ep.id, configId: costMeta?.configId, detail: 'script_rewrite',
   })
   const [after] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, ep.id))
   if (!after?.scriptContent) throw new Error('剧本改写未产出结果，请检查 Agent 配置后重试')
 }
 
-export async function stepExtractAssets(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number) {
+export async function stepExtractAssets(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number, workspaceId?: number) {
   const { chars, scenes } = await getEpisodeAssets(ep.id)
   if (chars.length > 0 && scenes.length > 0) return
-  for (const target of EXTRACT_TARGETS) startExtraction(ep.id, dramaId, target, { userId })
+  for (const target of EXTRACT_TARGETS) startExtraction(ep.id, dramaId, target, { userId, workspaceId })
   await pollUntil(async () => {
     const st = getExtractionStatus(ep.id)
     const settled = EXTRACT_TARGETS.every(t => st[t] && st[t]!.status !== 'running')
@@ -71,7 +71,7 @@ export async function stepExtractAssets(ep: EpisodeRow, dramaId: number, run: Pr
   if (!after.chars.length || !after.scenes.length) throw new Error('资产提取未产出角色或场景，请检查剧本内容')
 }
 
-export async function stepStoryboardSplit(ep: EpisodeRow, dramaId: number, userId?: number) {
+export async function stepStoryboardSplit(ep: EpisodeRow, dramaId: number, userId?: number, workspaceId?: number) {
   const sbs = await getEpisodeStoryboards(ep.id)
   if (sbs.length > 0) return
 
@@ -93,19 +93,19 @@ export async function stepStoryboardSplit(ep: EpisodeRow, dramaId: number, userI
 
   // 耗时打点：storyboard_split；成本采集：文本用量
   const result = await withTiming(ep.id, dramaId, 'storyboard_split', () =>
-    executeAgentRun('storyboard_breaker', message, { episodeId: ep.id, dramaId, maxSteps: 40, userId }))
-  const costMeta = await resolveTextConfigMeta(userId)
+    executeAgentRun('storyboard_breaker', message, { episodeId: ep.id, dramaId, maxSteps: 40, userId, workspaceId }))
+  const costMeta = await resolveTextConfigMeta(userId, undefined, workspaceId)
   await recordTextUsageFromResult(result, costMeta, {
-    userId, dramaId, episodeId: ep.id, configId: costMeta?.configId, detail: 'storyboard_split',
+    userId, workspaceId, dramaId, episodeId: ep.id, configId: costMeta?.configId, detail: 'storyboard_split',
   })
   const after = await getEpisodeStoryboards(ep.id)
   if (!after.length) throw new Error('分镜拆分未产出结果，请重试')
 }
 
-export async function stepVideoPrompts(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number) {
+export async function stepVideoPrompts(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number, workspaceId?: number) {
   const sbs = await getEpisodeStoryboards(ep.id)
   if (sbs.length && sbs.every(sb => !!sb.videoPrompt)) return
-  await startVideoPromptBatch(ep.id, dramaId, { userId })
+  await startVideoPromptBatch(ep.id, dramaId, { userId, workspaceId })
   await pollUntil(async () => {
     const st = getVideoPromptBatchStatus(ep.id)
     if (!st) return false
@@ -120,7 +120,7 @@ export async function stepVideoPrompts(ep: EpisodeRow, dramaId: number, run: Pro
 /** 生图缺图自动补跑轮数（首跑之外的重试次数），仍缺才判步骤失败 */
 const ASSET_IMAGE_RETRY_ROUNDS = 2
 
-export async function stepAssetImages(ep: EpisodeRow, run: ProductionRun) {
+export async function stepAssetImages(ep: EpisodeRow, run: ProductionRun, userId?: number, workspaceId?: number) {
   // 首跑 + N 轮自动补跑：每轮只重新提交仍缺 imageUrl 的资产，瞬时失败不直接终止项目
   for (let attempt = 0; ; attempt++) {
     if (isPaused(run)) throw PAUSED
@@ -140,9 +140,9 @@ export async function stepAssetImages(ep: EpisodeRow, run: ProductionRun) {
     }
 
     const taskIds: number[] = [
-      ...(await batchGenerateCharacterImages(ep.id, noImageChars.map(c => c.id))).map(r => r.task_id),
-      ...(await batchGenerateSceneImages(ep.id, noImageScenes.map(s => s.id))).map(r => r.task_id),
-      ...(await batchGeneratePropImages(ep.id, noImageProps.map(p => p.id))).map(r => r.task_id),
+      ...(await batchGenerateCharacterImages(ep.id, noImageChars.map(c => c.id), { userId, workspaceId })).map(r => r.task_id),
+      ...(await batchGenerateSceneImages(ep.id, noImageScenes.map(s => s.id), { userId, workspaceId })).map(r => r.task_id),
+      ...(await batchGeneratePropImages(ep.id, noImageProps.map(p => p.id), { userId, workspaceId })).map(r => r.task_id),
     ]
     await pollUntil(async () => {
       if (!taskIds.length) return true
@@ -162,12 +162,12 @@ export async function stepAssetImages(ep: EpisodeRow, run: ProductionRun) {
   if (stillMissing.length) throw new Error(`资产图片未全部生成（已自动补跑 ${ASSET_IMAGE_RETRY_ROUNDS} 轮）：${stillMissing.join('、')}`)
 }
 
-export async function stepGenerateVideos(ep: EpisodeRow, dramaId: number, run: ProductionRun) {
+export async function stepGenerateVideos(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number, workspaceId?: number) {
   const before = await getEpisodeVideoProgress(ep.id)
   if (before.total > 0 && before.completed === before.total) return
   if (!before.total) throw new Error('本集没有分镜，无法生成视频')
 
-  const { submitted } = await submitEpisodeVideoBatch(ep.id, dramaId)
+  const { submitted } = await submitEpisodeVideoBatch(ep.id, dramaId, userId, workspaceId)
   const taskIds = submitted.map(s => s.task_id)
   await pollUntil(async () => {
     if (!taskIds.length) return true
@@ -190,12 +190,13 @@ export async function stepGenerateVideos(ep: EpisodeRow, dramaId: number, run: P
 
 /** 装配单集全部步骤函数（供主循环窗口调度与输入回补使用） */
 export function buildStepFns(ep: EpisodeRow, dramaId: number, run: ProductionRun, userId?: number): Record<StepKey, StepFn> {
+  const workspaceId = run.workspace_id ?? undefined
   return {
-    script_rewrite: () => stepScriptRewrite(ep, dramaId, userId),
-    extract_assets: () => stepExtractAssets(ep, dramaId, run, userId),
-    storyboard_split: () => stepStoryboardSplit(ep, dramaId, userId),
-    video_prompts: () => stepVideoPrompts(ep, dramaId, run, userId),
-    asset_images: () => stepAssetImages(ep, run),
-    generate_videos: () => stepGenerateVideos(ep, dramaId, run),
+    script_rewrite: () => stepScriptRewrite(ep, dramaId, userId, workspaceId),
+    extract_assets: () => stepExtractAssets(ep, dramaId, run, userId, workspaceId),
+    storyboard_split: () => stepStoryboardSplit(ep, dramaId, userId, workspaceId),
+    video_prompts: () => stepVideoPrompts(ep, dramaId, run, userId, workspaceId),
+    asset_images: () => stepAssetImages(ep, run, userId, workspaceId),
+    generate_videos: () => stepGenerateVideos(ep, dramaId, run, userId, workspaceId),
   }
 }

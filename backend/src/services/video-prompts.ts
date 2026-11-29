@@ -54,7 +54,7 @@ export interface VideoPromptBatchStatus {
 }
 
 type StoryboardRow = (typeof schema.storyboards.$inferSelect)
-type BatchOpts = { model?: string; configId?: number; userId?: number }
+type BatchOpts = { model?: string; configId?: number; userId?: number; workspaceId?: number }
 
 const tasks = new Map<number, VideoPromptBatchStatus>()
 
@@ -118,8 +118,9 @@ async function runBatchLoop(
     modelOverride: opts.model || undefined,
     textConfigId: opts.configId || undefined,
     userId: opts.userId || undefined,
+    workspaceId: opts.workspaceId || undefined,
   })
-  const costMeta = await resolveTextConfigMeta(opts.userId, opts.configId)
+  const costMeta = await resolveTextConfigMeta(opts.userId, opts.configId, opts.workspaceId)
   const task = tasks.get(episodeId)!
 
   // 耗时打点包住整批：无论单条成败都归入 video_prompts 阶段
@@ -138,7 +139,7 @@ async function runBatchLoop(
         }], { maxSteps: 8, requestContext }))
         // 成本采集：一个分镜一次调用记一笔
         await recordTextUsageFromResult(result, costMeta, {
-          userId: opts.userId, dramaId, episodeId, configId: costMeta?.configId, detail: `video_prompt#${sb.id}`,
+          userId: opts.userId, workspaceId: opts.workspaceId, dramaId, episodeId, configId: costMeta?.configId, detail: `video_prompt#${sb.id}`,
         })
         // Agent 声称完成不算数，回库确认 video_prompt 非空才记成功
         const [fresh] = await db.select().from(schema.storyboards).where(eq(schema.storyboards.id, sb.id))

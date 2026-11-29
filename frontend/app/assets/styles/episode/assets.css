@@ -1,18 +1,18 @@
 /* Drama Mill — episode 工作台样式（自 episode.workbench.css 按组件归属机械拆分）
    AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com> */
 
-.studio-topbar .btn { 
+.studio-topbar .btn {
   height: 26px;
   padding: 0 9px;
   font-size: 10.5px;
   white-space: nowrap;
 }
-.step-empty { 
+.step-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   flex: 1; min-height: 300px; gap: 10px; padding: 46px;
   animation: fadeIn 0.3s var(--ease-out);
 }
-.empty-visual { 
+.empty-visual {
   width: 72px; height: 72px; border-radius: 22px;
   background: var(--bg-1); color: var(--accent);
   border: 1px solid var(--border);
@@ -24,20 +24,20 @@
 }
 .empty-desc {  font-size: 13px; color: var(--text-2); max-width: 420px; text-align: center; line-height: 1.8;
 }
-.step-loading { 
+.step-loading {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   flex: 1; gap: 12px;
 }
 .loading-text {  font-size: 13px; color: var(--text-2);
 }
-.vp-task-panel { 
+.vp-task-panel {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 10px);
   background: var(--surface-raised, var(--bg-1));
   margin-bottom: 10px;
   overflow: hidden;
 }
-.vp-task-panel-head { 
+.vp-task-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -72,14 +72,14 @@
 }
 .text-ellipsis {  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.vp-status-badge { 
+.vp-status-badge {
   display: inline-flex; align-items: center; gap: 3px;
   font-size: 10px; font-weight: 600;
   padding: 2px 6px;
   border-radius: 4px;
   flex-shrink: 0;
 }
-.vp-task-error { 
+.vp-task-error {
   display: flex; align-items: flex-start; gap: 4px;
   margin-top: 4px;
   padding-left: 32px;
@@ -97,7 +97,7 @@
 }
 .asset-bar-divider {  width: 1px; height: 16px; margin: 0 4px; background: var(--surface-outline-strong);
 }
-.asset-btn-extract { 
+.asset-btn-extract {
   background: transparent;
   color: var(--text-2);
   box-shadow: none;
@@ -105,7 +105,7 @@
 }
 .asset-btn-extract:hover {  background: var(--surface-muted); color: var(--text-1);
 }
-.asset-btn-batch { 
+.asset-btn-batch {
   background: var(--accent-bg);
   color: var(--accent-text);
   box-shadow: none;
@@ -114,7 +114,7 @@
 }
 .asset-section-title {  display: flex; align-items: center; gap: 8px;
 }
-.asset-add-btn { 
+.asset-add-btn {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -130,7 +130,7 @@
 }
 .asset-add-btn:hover {  color: var(--accent-text); border-color: var(--accent-text);
 }
-.asset-del-btn { 
+.asset-del-btn {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -153,7 +153,7 @@
 .character-asset-card:hover .asset-del-btn,
 .asset-click-card:hover .asset-del-btn {  opacity: 1;
 }
-.asset-select-check { 
+.asset-select-check {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -168,28 +168,28 @@
   background: rgba(255, 255, 255, 0.9);
   color: transparent;
 }
-.asset-select-check.is-on { 
+.asset-select-check.is-on {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
 }
-.asset-section-title { 
+.asset-section-title {
   margin-top: 2px;
   font-size: 12px;
   font-weight: 800;
   color: var(--text-1);
   letter-spacing: 0.04em;
 }
-.prop-name-row { 
+.prop-name-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.prop-name-row .asset-name { 
+.prop-name-row .asset-name {
   min-width: 0;
 }
-.asset-props-empty { 
+.asset-props-empty {
   padding: 14px;
   border: 1px dashed var(--surface-outline);
   border-radius: var(--radius);
@@ -199,13 +199,13 @@
 }
 .asset-grid {  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-items: stretch;
 }
-.character-asset-grid { 
+.character-asset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 260px));
   justify-content: start;
   gap: 10px;
 }
-.character-portrait { 
+.character-portrait {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -216,13 +216,13 @@
   background: var(--bg-2);
   overflow: hidden;
 }
-.character-portrait img { 
+.character-portrait img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.character-portrait-empty { 
+.character-portrait-empty {
   width: 100%;
   height: 100%;
   display: flex;
@@ -230,7 +230,7 @@
   justify-content: center;
   color: var(--text-3);
 }
-.character-asset-main { 
+.character-asset-main {
   min-width: 0;
   width: 100%;
   padding: 8px;
@@ -238,39 +238,39 @@
   flex-direction: column;
   gap: 8px;
 }
-.character-asset-overview { 
+.character-asset-overview {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.character-asset-head { 
+.character-asset-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
-.character-title-block { 
+.character-title-block {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.character-name-row { 
+.character-name-row {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
   flex-wrap: wrap;
 }
-.character-name { 
+.character-name {
   font-size: 13px;
   line-height: 1.25;
   color: var(--text-0);
 }
 .character-gen-btn {  flex-shrink: 0; align-self: center;
 }
-.asset-final-prompt { 
+.asset-final-prompt {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -279,13 +279,13 @@
   font-size: 10.5px;
   line-height: 1.5;
 }
-.afp-label { 
+.afp-label {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   color: var(--text-3);
 }
-.asset-final { 
+.asset-final {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -295,7 +295,7 @@
 }
 .asset-final .afp-label {  margin-right: 4px;
 }
-.character-visual-summary { 
+.character-visual-summary {
   max-width: 100%;
   display: flex;
   gap: 8px;
@@ -305,7 +305,7 @@
   line-height: 1.45;
   white-space: nowrap;
 }
-.character-visual-summary span { 
+.character-visual-summary span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -320,7 +320,7 @@
 }
 .previewable-image:hover {  transform: scale(1.015); filter: saturate(1.04);
 }
-.asset-cover-badge { 
+.asset-cover-badge {
   position: absolute;
   top: 7px;
   left: 7px;
@@ -336,21 +336,21 @@
   font-size: 9.5px;
   font-weight: 700;
 }
-.asset-cover-badge.is-ready { 
+.asset-cover-badge.is-ready {
   background: var(--success-bg);
   color: #248a3d;
 }
-.asset-cover-badge.is-pending { 
+.asset-cover-badge.is-pending {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
-.asset-cover-badge.is-failed { 
+.asset-cover-badge.is-failed {
   background: rgba(255, 59, 48, 0.12);
   color: #d70015;
 }
 .asset-cover-empty {  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-3);
 }
-.asset-body { 
+.asset-body {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -358,7 +358,7 @@
   padding: 9px 11px 8px;
   min-width: 0;
 }
-.asset-name { 
+.asset-name {
   font-size: 13px;
   font-weight: 650;
   color: var(--text-0);
@@ -368,14 +368,14 @@
 }
 .asset-meta {  font-size: 11px; line-height: 1.5;
 }
-.asset-desc { 
+.asset-desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   word-break: break-word;
 }
-.asset-light { 
+.asset-light {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -384,13 +384,13 @@
 }
 .prod-actions .btn {  flex: 1; justify-content: center;
 }
-.asset-detail-section-title .dim { 
+.asset-detail-section-title .dim {
   font-size: 11px;
   font-weight: 560;
   letter-spacing: 0;
   text-align: right;
 }
-.asset-detail-readonly p.dim { 
+.asset-detail-readonly p.dim {
   color: var(--text-3);
 }
 .merge-card-meta .btn {  margin-left: auto;

@@ -5,13 +5,34 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const loggerSrc = readFileSync(new URL('../src/middleware/logger.ts', import.meta.url), 'utf8')
-const { maskSecrets } = await import('../src/middleware/logger.ts')
+const auditSrc = readFileSync(new URL('../src/middleware/audit.ts', import.meta.url), 'utf8')
+const { maskSecrets, redactRequestPath } = await import('../src/middleware/logger.ts')
 
 test('日志中间件：请求体先脱敏再截断打印', () => {
   assert.match(loggerSrc, /export function maskSecrets\(/)
   assert.match(loggerSrc, /const masked = maskSecrets\(text\)/)
   // 截断必须发生在脱敏之后，否则被截断的凭证会绕过掩码
   assert.match(loggerSrc, /masked\.length > 500 \? masked\.slice\(0, 500\)[\s\S]{0,80}body: \$\{truncated\}/)
+})
+
+test('redactRequestPath：邀请预览与接受路径不落明文 token', () => {
+  assert.equal(
+    redactRequestPath('/api/v1/workspaces/invites/plain-invite-token/preview'),
+    '/api/v1/workspaces/invites/[redacted]/preview',
+  )
+  assert.equal(
+    redactRequestPath('/api/v1/workspaces/invites/plain-invite-token/accept'),
+    '/api/v1/workspaces/invites/[redacted]/accept',
+  )
+  assert.equal(redactRequestPath('/api/v1/workspaces/invites'), '/api/v1/workspaces/invites')
+  assert.equal(redactRequestPath('/api/v1/dramas/12'), '/api/v1/dramas/12')
+})
+
+test('日志与审计：请求路径统一经过邀请 token 脱敏', () => {
+  assert.match(loggerSrc, /const path = redactRequestPath\(c\.req\.path\)/)
+  assert.match(loggerSrc, /console\.error\(`\$\{colors\.red\}\[ERROR\]\$\{colors\.reset\} \$\{c\.req\.method\} \$\{redactRequestPath\(c\.req\.path\)\}`\)/)
+  assert.match(auditSrc, /const path = redactRequestPath\(requestPath\)/)
+  assert.match(auditSrc, /path,\n\s+action:/)
 })
 
 test('maskSecrets：口令/API Key/Token 整值掩码，字段名与长度保留', () => {

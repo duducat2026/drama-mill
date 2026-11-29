@@ -136,7 +136,7 @@ export function useGenerateTest(cfgApi, aiCallEnabled) {
     if (d.provider) facts.push({ label: '服务商', value: d.provider })
     if (d.model) facts.push({ label: '模型', value: d.model })
     if (d.config?.base_url) facts.push({ label: 'Base URL', value: d.config.base_url })
-    if (d.config?.api_key) facts.push({ label: '本次使用的 Key', value: d.config.api_key })
+    if (d.config?.api_key_masked) facts.push({ label: '本次使用的 Key', value: d.config.api_key_masked })
     if (d.config && d.config.is_active === false) facts.push({ label: '配置状态', value: '该配置已停用' })
     if (d.task_id) facts.push({ label: '任务号', value: `#${d.task_id}` })
     if (d.upstream_task_id) facts.push({ label: '上游任务号', value: d.upstream_task_id })

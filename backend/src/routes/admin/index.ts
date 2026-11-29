@@ -34,6 +34,7 @@ import monitorRoutes from './monitor.js'
 import cloudQueueRoutes from './cloud-queue.js'
 import novelsRoutes from './novels.js'
 import splitTemplatesRoutes from './split-templates.js'
+import officialAssetsRoutes from './official-assets.js'
 
 const app = new Hono()
 app.use('*', adminGuard)
@@ -53,5 +54,6 @@ app.route('/', monitorRoutes)
 app.route('/', cloudQueueRoutes)
 app.route('/', novelsRoutes)
 app.route('/', splitTemplatesRoutes)
+app.route('/', officialAssetsRoutes)
 
 export default app

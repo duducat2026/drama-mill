@@ -44,16 +44,20 @@ export interface CreatedEpisode {
 }
 
 export async function createEpisode(dramaId: number, opts: CreateEpisodeOpts = {}, userId?: number): Promise<CreatedEpisode> {
-  // 显式锁定的配置必须归属调用者：否则后续生成会静默拿他人的密钥与配额计费
-  if (opts.imageConfigId != null && !await isConfigOwnedBy(opts.imageConfigId, userId)) {
+  const [drama] = await db.select({ workspaceId: schema.dramas.workspaceId }).from(schema.dramas)
+    .where(eq(schema.dramas.id, dramaId)).limit(1)
+  if (!drama) throw new Error('项目不存在')
+  const workspaceId = drama.workspaceId ?? undefined
+  // 显式锁定的配置必须属于项目工作室：团队项目禁止回退到操作者个人配置
+  if (opts.imageConfigId != null && !await isConfigOwnedBy(opts.imageConfigId, userId, workspaceId)) {
     throw new Error('锁定的图片生成配置不存在或无权使用')
   }
-  if (opts.videoConfigId != null && !await isConfigOwnedBy(opts.videoConfigId, userId)) {
+  if (opts.videoConfigId != null && !await isConfigOwnedBy(opts.videoConfigId, userId, workspaceId)) {
     throw new Error('锁定的视频生成配置不存在或无权使用')
   }
-  // 建集锁定配置只在该用户启用的配置中选（无 userId 时不选配置，绝不回退到他人配置）
-  const imageConfigId = opts.imageConfigId ?? await getActiveConfigId('image', userId)
-  const videoConfigId = opts.videoConfigId ?? await getActiveConfigId('video', userId)
+  // 建集锁定配置只在项目工作室启用的配置中选（无 userId 时不选配置，绝不回退到他人配置）
+  const imageConfigId = opts.imageConfigId ?? await getActiveConfigId('image', userId, workspaceId)
+  const videoConfigId = opts.videoConfigId ?? await getActiveConfigId('video', userId, workspaceId)
   if (!imageConfigId) throw new Error('未找到启用的图片生成配置，请先在设置中心添加')
   if (!videoConfigId) throw new Error('未找到启用的视频生成配置，请先在设置中心添加')
   const ts = now()

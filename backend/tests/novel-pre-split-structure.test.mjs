@@ -153,8 +153,12 @@ test('novel-templates.vue exists as template management page', () => {
 
 // ─── 前端 default.vue 导航栏 ────────────────────────────
 
-test('default.vue has document library nav link', () => {
-  const layout = readRepo('frontend/app/layouts/default.vue')
+test('default.vue has localized document library nav link', () => {
+  const layout = readRepo('frontend/app/components/common/AppHeaderNav.vue')
+  const zh = readRepo('frontend/app/i18n/locales/zh.ts')
+  const en = readRepo('frontend/app/i18n/locales/en.ts')
   assert.match(layout, /to="\/novels"/)
-  assert.match(layout, /文档库/)
+  assert.match(layout, /t\('shell\.novels'\)/)
+  assert.match(zh, /novels: '文档库'/)
+  assert.match(en, /novels: 'Library'/)
 })

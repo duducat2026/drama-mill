@@ -107,9 +107,9 @@ function parseJson(raw: string | null | undefined): Record<string, any> {
 /** 文本 AI 改写敏感提示词：只输出改写结果，去除围栏与首尾空白；返回原始 result 供成本计录；
  *  scene 区分触发来源（'failed'=失败后修正，'precheck'=提交前预检），仅影响提示词措辞 */
 export async function rewritePromptForModeration(
-  prompt: string, type: string, userId: number | null | undefined, scene: 'failed' | 'precheck' = 'failed',
+  prompt: string, type: string, userId: number | null | undefined, workspaceId?: number | null, scene: 'failed' | 'precheck' = 'failed',
 ): Promise<{ text: string; result: any } | null> {
-  const model = await getModel(undefined, undefined, undefined, userId ?? null)
+  const model = await getModel(undefined, undefined, undefined, userId ?? null, workspaceId)
   const agent = new Agent({
     id: 'green-net-prompt-fix',
     name: 'green-net-prompt-fix',
@@ -188,7 +188,7 @@ export async function attemptModerationAutoFix(taskId: number): Promise<void> {
     }
 
     logTaskProgress('GreenNetFix', 'rewrite-start', { id: taskId, type: record.type, fixCount: fixCount + 1, dramaId: record.dramaId })
-    const fixed = await rewritePromptForModeration(record.prompt, record.type, record.userId, 'failed')
+    const fixed = await rewritePromptForModeration(record.prompt, record.type, record.userId, record.workspaceId, 'failed')
     if (!fixed) {
       logTaskWarn('GreenNetFix', 'rewrite-empty', { id: taskId })
       return
@@ -196,10 +196,12 @@ export async function attemptModerationAutoFix(taskId: number): Promise<void> {
 
     // 改写调用计入成本（失败不影响修正流程）
     try {
-      const meta = await resolveTextConfigMeta(record.userId)
+      const meta = await resolveTextConfigMeta(record.userId, undefined, record.workspaceId)
       await recordTextUsageFromResult(fixed.result, meta, {
         userId: record.userId ?? null,
+        workspaceId: record.workspaceId ?? null,
         dramaId: record.dramaId ?? null,
+        configId: meta?.configId,
         detail: `green_net_fix#task${taskId}`,
       })
     } catch { /* 成本记录失败不阻断修正 */ }

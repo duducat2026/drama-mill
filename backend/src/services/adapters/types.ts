@@ -88,6 +88,8 @@ export interface AIConfig {
   models?: string[]
   /** 所属配置行 ID：网关限流与成本归集要按它分组；任务重启恢复路径可能拿不到 */
   configId?: number
+  /** 配置所属工作室；个人配置与团队共享配置在运行期保持同一隔离边界 */
+  workspaceId?: number | null
   /** 采样温度；服务商默认即 null */
   temperature?: number | null
   /** 网关每分钟提交配额，空则走全局默认提交间隔 */
@@ -118,6 +120,8 @@ export interface VideoGenerationRecord {
   referenceVideoUrls?: string | null
   referenceAudioUrls?: string | null
   generateAudio?: number | boolean | null
+  /** U6 反向提示词（仅原生支持的 provider 消费；shot-prompt 已分流，不会重复注入） */
+  negativePrompt?: string | null
   duration?: number | null
   aspectRatio?: string | null
   resolution?: string | null
@@ -148,4 +152,29 @@ export interface VideoPollResponse {
   status: 'pending' | 'processing' | 'completed' | 'failed'
   videoUrl?: string
   error?: string
+}
+
+// ============ U3 TTS 语音合成（同步短任务，无轮询状态机） ============
+
+/** 一次合成请求参数：voice 为厂商音色 ID（voices.voice_ref） */
+export interface TTSSynthesizeInput {
+  text: string
+  voice: string
+  model?: string
+  format?: string        // mp3|wav，缺省 mp3
+  sampleRate?: number
+}
+
+/** 合成产物二选一：二进制直出（OpenAI）或音频 URL（DashScope 同步返回） */
+export interface TTSSynthesizeResult {
+  audioBuffer?: Buffer
+  audioUrl?: string
+}
+
+/** TTS 厂商适配层契约：拼请求（可测）+ 执行一次同步合成 */
+export interface TTSProviderAdapter {
+  provider: string
+  buildRequest(config: AIConfig, input: TTSSynthesizeInput): ProviderRequest
+  /** 非 2xx 必须抛带厂商错误码的异常（失败诊断/额度判定依赖原文） */
+  synthesize(config: AIConfig, input: TTSSynthesizeInput): Promise<TTSSynthesizeResult>
 }

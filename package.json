@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "author": "Drama Mill",
-  "license": "AGPL-3.0-only",
+  "license": "AGPL-3.0-or-later",
+  "engines": { "node": ">=22.13.0", "npm": ">=10" },
   "repository": { "type": "git", "url": "git+https://github.com/duducat2026/drama-mill.git" },
-  "description": "Drama Mill 一键部署入口：本地 build/start 与云端 publish（PM2，免 Docker）",
+  "description": "Drama Mill 部署入口：Docker Compose 主路径与 PM2 裸机部署、备份恢复",
   "scripts": {
     "deploy": "bash deployment/deploy.sh",
     "deploy:backend": "bash deployment/deploy.sh --backend-only",
@@ -17,6 +18,11 @@
     "start": "pm2 start ecosystem.config.cjs",
     "stop": "pm2 stop ecosystem.config.cjs",
     "restart": "pm2 restart ecosystem.config.cjs",
-    "logs": "pm2 logs drama-mill --lines 100"
+    "logs": "pm2 logs drama-mill --lines 100",
+    "db:check": "npm --prefix backend run db:check",
+    "release:check": "node scripts/check-release-secrets.mjs",
+    "backup": "bash deployment/backup.sh",
+    "restore": "bash deployment/restore.sh",
+    "reset-admin-password": "bash deployment/reset-admin-password.sh"
   }
 }

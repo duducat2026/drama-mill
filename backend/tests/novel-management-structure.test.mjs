@@ -101,7 +101,7 @@ test('novels route supports library list / preview / edit / delete / batch delet
   assert.match(route, /updates\.splitStatus = 'uploaded'/)
   // 批量建项目支持拆分模版快照 + 两步走模式 + 自动启动
   assert.match(route, /getTemplateUsable\(Number\(body\.split_template_id\), user\)/)
-  assert.match(route, /createBatch\(user\.id, items, targetChars, splitPrompt, \{ mode: batchMode, splitMode, paragraphsPerEpisode \}\)/)
+  assert.match(route, /createBatch\(user\.id, items, targetChars, splitPrompt, \{ mode: batchMode, splitMode, paragraphsPerEpisode, workspaceId: c\.get\('workspace'\)\.id \}\)/)
   assert.match(route, /body\.mode === 'split_only' \? 'split_only' : 'full'/)
   // 两步走模式下建批即启动拆分（第一步），生产经批次面板 /:id/produce 启动（第二步）
   assert.match(route, /batchMode === 'split_only'\) started = startBatch/)

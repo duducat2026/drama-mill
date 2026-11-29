@@ -1,37 +1,53 @@
-# 不进入 Docker 构建上下文的内容（与 .gitignore 相互独立，宁可多排除）
+# 不进入 Docker 构建上下文的内容（与 .gitignore 相互独立）
 
 # 依赖与产物在镜像内重建
 node_modules
 dist
 frontend/.nuxt
 frontend/.output
+backend/dist
 *.log
 logs
 
-# VCS 与本地工具目录
+# VCS、本地工具与 CI
 .git
+.github
 .idea
-.vscode
+.vsc
 .qoder
-.DS_Store
 .superpowers
 .claude
+.DS_Store
 
 # 凭据与本机环境（示例文件除外）
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.docker.example
 .dbpass.tmp
 .rescue-historical.sh
+
+# 测试、文档与运维文件不进入运行镜像
+backend/tests
+backend/scripts
+frontend/tests
+docs
+deployment
+nginx
+# 仅排除仓库根目录文档；Agent 技能中的 SKILL.md 属于运行源码，必须保留。
+/*.md
+!backend/workspace/skills/**/SKILL.md
+donate.png
+AGENTS.md
 
 # 素材、备份与大文件
 backups
 drama
-data/static
-data/storage
-data/drama_generator.db*
-data/drama_mill.db*
-data/*.bak*
+data
+assets-store
+video-store
+merged-store
+upload-store
 **/*.bundle
 **/*.sql.gz
 **/*.dump
@@ -44,13 +60,6 @@ data/*.bak*
 **/*.p12
 **/*.pfx
 
-# 外置分类存储目录（ASSET/VIDEO/MERGED/UPLOAD_PATH 默认在 data/static 下，
-# 外置后可能出现在项目根，同样排除）
-assets-store
-video-store
-merged-store
-upload-store
-
-# 其它临时目录
+# 临时目录
 tmp
 temp

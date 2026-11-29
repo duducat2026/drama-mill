@@ -26,28 +26,34 @@ import { db, getInsertId, schema } from '../db/index.js'
 import { success, created, badRequest, now } from '../utils/response.js'
 import { generateSceneImageFor, batchGenerateSceneImages } from '../services/asset-images.js'
 import { ensureSceneFinalPrompt } from '../services/final-prompt.js'
-import { getDramaOwned, getSceneOwned, assertEpisodeInDrama } from '../services/ownership.js'
+import { assertEpisodeForActor, getProjectAssetForActor, getProjectForActor } from '../services/project-access.js'
+import { resolveSourceSubjectId } from '../services/subject-assets.js'
+import { projectActor } from '../utils/workspace-scope.js'
 import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
 
 // POST /scenes — 手动建档；带 episode_id 就顺手挂到该集
 app.post('/', async (c) => {
+  const actor = projectActor(c)
   const user = c.get('user')
   const body = await c.req.json()
   if (!body.drama_id) return badRequest(c, 'drama_id required')
   if (!body.location?.trim()) return badRequest(c, 'location required')
-  await getDramaOwned(Number(body.drama_id), user)
+  const dramaId = Number(body.drama_id)
+  await getProjectForActor(actor, dramaId, 'edit')
   // 带 episode_id 时必须属于该项目：否则会把场景挂到他人剧集上
-  if (body.episode_id) await assertEpisodeInDrama(Number(body.episode_id), Number(body.drama_id), user)
+  if (body.episode_id) await assertEpisodeForActor(actor, Number(body.episode_id), dramaId, 'edit')
   const ts = now()
   const res = await db.insert(schema.scenes).values({
     lighting: body.lighting || '',
     prompt: body.prompt || body.description || body.location,
     time: body.time || '',
     location: body.location.trim(),
-    episodeId: body.episode_id,
-    dramaId: body.drama_id,
+    episodeId: body.episode_id ? Number(body.episode_id) : null,
+    dramaId,
+    userId: user.id,
+    workspaceId: actor.workspace?.id ?? null,
     createdAt: ts,
     updatedAt: ts,
   })
@@ -67,9 +73,8 @@ app.post('/', async (c) => {
 
 // PUT /scenes/:id — 出现哪个 snake/camel 字段改哪个，双形兼容前端两种写法
 app.put('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getSceneOwned(id, user)
+  await getProjectAssetForActor('scene', id, projectActor(c), 'edit')
   const body = await c.req.json()
   const updates: Record<string, any> = { updatedAt: now() }
   if (body.location !== undefined) updates.location = body.location
@@ -94,20 +99,24 @@ app.put('/:id', async (c) => {
 
 // POST /scenes/:id/generate-image — 提交单个场景图生成任务
 app.post('/:id/generate-image', async (c) => {
-  const user = c.get('user')
+  const actor = projectActor(c)
   const id = Number(c.req.param('id'))
   const body = await c.req.json()
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
-  const sceneOwned = await getSceneOwned(id, user)
+  const scene = await getProjectAssetForActor('scene', id, actor, 'edit')
   // 集必须属于场景所在项目：否则会拿他人的集锁定配置与归属建任务
-  await assertEpisodeInDrama(Number(body.episode_id), sceneOwned.dramaId, user)
+  await assertEpisodeForActor(actor, Number(body.episode_id), scene.dramaId, 'edit')
   try {
     logTaskStart('SceneImage', 'generate', { sceneId: id, episodeId: Number(body.episode_id) })
     const genId = await generateSceneImageFor(id, Number(body.episode_id), {
+      userId: actor.user.id,
+      workspaceId: actor.workspace?.id,
       model: body.model,
       configId: body.config_id ?? undefined,
       textModel: body.text_model,
       textConfigId: body.text_config_id ?? undefined,
+      // U2 跨项目 @引用：主体行作参考图（官方/自有守门）
+      sourceAssetId: await resolveSourceSubjectId('scene', body.source_asset_id, actor),
     })
     logTaskSuccess('SceneImage', 'generate', { sceneId: id, generationId: genId })
     return success(c, { image_generation_id: genId })
@@ -121,19 +130,20 @@ app.post('/:id/generate-image', async (c) => {
 
 // POST /scenes/batch-generate-images — 按勾选集合批量提图，已有图的也允许重绘
 app.post('/batch-generate-images', async (c) => {
-  const user = c.get('user')
+  const actor = projectActor(c)
   const body = await c.req.json()
   const ids: number[] = (body.scene_ids || []).map(Number).filter(Number.isFinite)
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
   if (!ids.length) return badRequest(c, 'scene_ids is required')
-  const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, Number(body.episode_id)))
-  if (!ep) return badRequest(c, 'Episode not found')
-  await getDramaOwned(ep.dramaId, user)
+  const ep = await assertEpisodeForActor(actor, Number(body.episode_id), undefined, 'edit')
   // 勾选集合必须全部属于本集所在项目：只校验集归属堵不住跨项目资产 ID
-  const rows = await db.select({ id: schema.scenes.id, dramaId: schema.scenes.dramaId })
+  const rows = await db.select({ id: schema.scenes.id, dramaId: schema.scenes.dramaId, deletedAt: schema.scenes.deletedAt })
     .from(schema.scenes).where(inArray(schema.scenes.id, ids))
-  if (rows.some(r => r.dramaId !== ep.dramaId)) return badRequest(c, '包含不属于当前项目的场景')
-  const results = await batchGenerateSceneImages(Number(body.episode_id), ids, {
+  if (rows.length !== new Set(ids).size || rows.some(r => r.deletedAt || r.dramaId !== ep.dramaId)) {
+    return badRequest(c, '包含不属于当前项目的场景')
+  }
+  const results = await batchGenerateSceneImages(ep.id, ids, {
+    userId: actor.user.id,
     model: body.model,
     configId: body.config_id ?? undefined,
     textModel: body.text_model,
@@ -144,17 +154,18 @@ app.post('/batch-generate-images', async (c) => {
 
 // POST /scenes/:id/generate-prompt — 只重生成固定视角最终提示词，不动图
 app.post('/:id/generate-prompt', async (c) => {
+  const actor = projectActor(c)
   const user = c.get('user')
   const id = Number(c.req.param('id'))
   const body = await c.req.json()
-  const scene = await getSceneOwned(id, user)
+  const scene = await getProjectAssetForActor('scene', id, actor, 'edit')
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
 
   // 集归属 + 与场景同项目双重校验（直接查库无法判定越权）
-  const ep = await assertEpisodeInDrama(Number(body.episode_id), scene.dramaId, user)
+  const ep = await assertEpisodeForActor(actor, Number(body.episode_id), scene.dramaId, 'edit')
 
   logTaskStart('FinalPrompt', 'scene-generate', { sceneId: id, episodeId: ep.id, force: !!body.force })
-  const finalPrompt = await ensureSceneFinalPrompt(scene, ep.id, !!body.force, { model: body.text_model, configId: body.text_config_id ?? undefined, userId: user.id })
+  const finalPrompt = await ensureSceneFinalPrompt(scene, ep.id, !!body.force, { model: body.text_model, configId: body.text_config_id ?? undefined, userId: user.id, workspaceId: actor.workspace?.id })
   if (!finalPrompt) {
     logTaskError('FinalPrompt', 'scene-generate', { sceneId: id, error: 'agent returned empty prompt' })
     return badRequest(c, '最终提示词生成失败，请重试')
@@ -165,9 +176,8 @@ app.post('/:id/generate-prompt', async (c) => {
 
 // DELETE /scenes/:id — 软删：打 deletedAt 戳，行留在库里
 app.delete('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getSceneOwned(id, user)
+  await getProjectAssetForActor('scene', id, projectActor(c), 'edit')
   await db.update(schema.scenes).set({ deletedAt: now(), updatedAt: now() }).where(eq(schema.scenes.id, id))
   return success(c)
 })

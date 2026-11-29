@@ -46,6 +46,7 @@ export const skillsAPI = {
 
 export const stylePresetAPI = {
   list: (all = false) => cachedList<any>(`style-presets:${all}`, () => api.get(`/style-presets${all ? '?all=1' : ''}`)),
+  byRegion: (region: string) => cachedList<any[]>(`style-presets:region:${region}`, () => api.get(`/style-presets?region=${encodeURIComponent(region)}`)),
   create: (d: any) => api.post('/style-presets', d).then(r => { invalidateListCache('style-presets:'); return r }),
   update: (id: number, d: any) => api.put(`/style-presets/${id}`, d).then(r => { invalidateListCache('style-presets:'); return r }),
   del: (id: number) => api.del(`/style-presets/${id}`).then(r => { invalidateListCache('style-presets:'); return r }),

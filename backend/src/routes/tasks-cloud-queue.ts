@@ -7,7 +7,7 @@
  */
 
 import type { Context } from 'hono'
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import { badRequest, success } from '../utils/response.js'
 import {
@@ -16,14 +16,14 @@ import {
   maskApiKey,
   resolveCloudQueryTarget,
 } from '../services/cloud-tasks.js'
-import { ownedDramaIds } from '../services/ownership.js'
-import type { AuthUser } from '../services/auth.js'
+import { taskListScope } from './tasks-shared.js'
+import { projectActor } from '../utils/workspace-scope.js'
 
 /** 用本人视频配置（模型 + API-KEY）查询上游排队，与提交任务所用 Key 保持一致；
  *  仅比对本人在途任务，返回掩码后的本人配置，避免泄露主账号级信息 */
 export async function handleCloudQueue(c: Context) {
-  const user = c.get('user') as AuthUser
-  const resolved = await resolveCloudQueryTarget(undefined, c.req.query('model'), user.id)
+  const user = c.get('user')
+  const resolved = await resolveCloudQueryTarget(undefined, c.req.query('model'), user.id, c.get('workspace')?.id)
   if ('error' in resolved) {
     return badRequest(c, resolved.error.message)
   }
@@ -32,13 +32,8 @@ export async function handleCloudQueue(c: Context) {
   // 多池聚合：配置内多个视频模型各有限流池，聚合全部池才是真实在途全貌；显式传 model 时只查单池
   const cloud = await fetchCloudVideoTasksMulti(cfg.apiKey, models)
 
-  // 本人归属：无项目关联的任务只归本人，其余限定自有项目；
-  // 项目与 user_id 双 NULL 的历史行无法判定归属，按不可见处理（不再整体放行）；限量防全表加载
-  const owned = await ownedDramaIds(user)
-  const ownerCond = or(
-    and(isNull(schema.sysTask.dramaId), eq(schema.sysTask.userId, user.id)),
-    ...(owned.size ? [inArray(schema.sysTask.dramaId, [...owned])] : []),
-  )
+  // 与任务列表共用工作室 + 项目授权 scope，避免 member 比对自己无权项目的云端任务
+  const scope = await taskListScope(projectActor(c))
   const localRows = await db.select({
     id: schema.sysTask.id,
     taskId: schema.sysTask.taskId,
@@ -48,7 +43,7 @@ export async function handleCloudQueue(c: Context) {
     storyboardId: schema.sysTask.storyboardId,
     updatedAt: schema.sysTask.updatedAt,
   }).from(schema.sysTask)
-    .where(and(eq(schema.sysTask.type, 'video'), eq(schema.sysTask.status, 'processing'), ownerCond))
+    .where(and(eq(schema.sysTask.type, 'video'), eq(schema.sysTask.status, 'processing'), scope.condition))
     .orderBy(sql`${schema.sysTask.id} DESC`)
     .limit(500)
 
@@ -58,7 +53,7 @@ export async function handleCloudQueue(c: Context) {
     model,
     models,
     // 本人的视频配置（Key 掩码），让用户确认查询用的是自己的模型/网关
-    config: { id: cfg.id, name: cfg.name, api_key: maskApiKey(cfg.apiKey) },
+    config: { id: cfg.id, name: cfg.name, api_key_masked: maskApiKey(cfg.apiKey) },
     cloud: {
       pending_total: cloud.pending.total,
       running_total: cloud.running.total,

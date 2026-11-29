@@ -25,9 +25,11 @@ import { now } from '../utils/response.js'
 import { recordImageUsage, recordVideoUsage } from './cost.js'
 import { isConfigTestParams, parseTaskParams } from './generation.js'
 import type { SysTaskRecord } from './generation.js'
+import { releaseTaskReservationsById } from './workspace-reservations.js'
 
-/** 成本归属：任务行解析所属剧集（分镜关联优先），无关联返回 null */
+/** 成本归属：显式集 ID 优先，旧任务再通过分镜反查集 */
 export async function resolveTaskEpisodeId(record: SysTaskRecord): Promise<number | null> {
+  if (record.episodeId) return record.episodeId
   if (!record.storyboardId) return null
   const [sb] = await db.select().from(schema.storyboards).where(eq(schema.storyboards.id, record.storyboardId))
   return sb?.episodeId ?? null
@@ -37,17 +39,29 @@ export async function resolveTaskEpisodeId(record: SysTaskRecord): Promise<numbe
 export async function recordTaskUsage(record: SysTaskRecord) {
   const params = parseTaskParams(record.params)
   const episodeId = await resolveTaskEpisodeId(record)
+  let apiKeyId: number | null = null
+  if (record.openJobId) {
+    const [job] = await db.select({ apiKeyId: schema.openJobs.apiKeyId })
+      .from(schema.openJobs).where(eq(schema.openJobs.id, record.openJobId))
+    apiKeyId = job?.apiKeyId ?? null
+  }
   const ctx = {
     userId: record.userId ?? null,
+    workspaceId: record.workspaceId ?? null,
     dramaId: record.dramaId ?? null,
     episodeId,
     configId: params.configId ?? null,
+    openJobId: record.openJobId ?? null,
+    apiKeyId,
     detail: isConfigTestParams(params) ? `生成测试 task#${record.id}` : `task#${record.id}`,
   }
-  if (record.type === 'image') {
-    await recordImageUsage(record.provider || '', record.model || '', ctx)
-  } else {
-    await recordVideoUsage(record.provider || '', record.model || '', Number(params.duration) || 5, ctx)
+  try {
+    if (record.type === 'image') {
+      await recordImageUsage(record.provider || '', record.model || '', ctx)
+    } else {
+      await recordVideoUsage(record.provider || '', record.model || '', Number(params.duration) || 5, ctx)
+    }
+  } finally {
+    await releaseTaskReservationsById(record.id, 'cost')
   }
 }
-

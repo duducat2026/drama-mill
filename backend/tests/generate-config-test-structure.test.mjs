@@ -21,7 +21,7 @@ test('ai-test service: text 同步最小生成 + 图片/视频任务提交', () 
   // 文本：走 getConfigById（含总开关/官方厂商校验）→ createTextModel（锁定本配置模型）→ withTextSlot → 计价
   assert.match(svc, /import \{ createTextModel \} from '\.\.\/agents\/index\.js'/)
   assert.match(svc, /import \{ withTextSlot \} from '\.\.\/utils\/rate-config\.js'/)
-  assert.match(svc, /const config = await getConfigById\(configId\)/)
+  assert.match(svc, /const config = await getConfigById\(configId, userId, workspaceId\)/)
   // 上限用命名常量而非字面量：思考型模型把额度花在 reasoning_content 上，过小会「调用成功但正文为空」
   assert.match(svc, /export const TEXT_TEST_MAX_TOKENS = 256/)
   assert.match(svc, /createTextModel\(config, config\.model, TEXT_TEST_MAX_TOKENS\)/)
@@ -33,7 +33,7 @@ test('ai-test service: text 同步最小生成 + 图片/视频任务提交', () 
 
   // 图片/视频：提交一次性任务返回 task_id
   assert.match(svc, /submitMediaGenerationTest\(type: 'image' \| 'video'/)
-  assert.match(svc, /generateConfigTest\(type, config, GENERATE_TEST_PROMPTS\[type\], userId\)/)
+  assert.match(svc, /generateConfigTest\(type, config, GENERATE_TEST_PROMPTS\[type\], userId, workspaceId\)/)
   assert.match(svc, /task_id: taskId/)
 })
 
@@ -41,7 +41,7 @@ test('generation queue: configTest 任务复用队列、跳过预检/看门狗�
   const gen = readGenerationSources(root)
 
   // 提供 generateConfigTest：锁定本配置模型、无项目关联、noBalance 跳过多模型分流
-  assert.match(gen, /export async function generateConfigTest\(type: TaskType, config: AIConfig/)
+  assert.match(gen, /export async function generateConfigTest\(type: TaskType, config: AIConfig, prompt: string, userId: number, workspaceId\?: number \| null/)
   assert.match(gen, /await assertAiCallEnabled\(userId\)/)
   assert.match(gen, /configTest: true,/)
   assert.match(gen, /noBalance: true,/)
@@ -60,14 +60,18 @@ test('generation queue: configTest 任务复用队列、跳过预检/看门狗�
 
 test('ai-configs route exposes generate-test with ownership check', () => {
   const route = readAiConfigRouteSources(root)
-  assert.match(route, /import \{ runTextGenerationTest, submitMediaGenerationTest \} from '\.\.\/services\/ai-test\.js'/)
+  assert.match(route, /import \{ runTextGenerationTest, runTtsGenerationTest, submitMediaGenerationTest \} from '\.\.\/services\/ai-test\.js'/)
   assert.match(route, /app\.post\('\/:id\/generate-test'/)
-  // 归属校验：非本人配置直接 404
-  assert.match(route, /if \(!row \|\| row\.userId !== user\.id\) return notFound\(c\)/)
-  // 文本与图片/视频分流，其它类型拒绝；成功回包带 ok:true 供前端区分「探测通/生成通」
-  assert.match(route, /return success\(c, \{ ok: true, \.\.\.await runTextGenerationTest\(id, user\.id\) \}\)/)
+  // 归属校验：先验证当前工作室成员，再按作用域取配置；member 不可发起生成测试
+  assert.match(route, /const access = await loadAiConfigAccess\(c, id\)/)
+  assert.match(route, /if \(!access\) return notFound\(c\)/)
+  assert.match(route, /if \(!canManageAiConfig\(access\.scope\)\) return configForbidden\(c\)/)
+  // 文本/配音/图片/视频分流，其它类型拒绝；成功回包带 ok:true 供前端区分「探测通/生成通」
+  assert.match(route, /return success\(c, \{ ok: true, \.\.\.await runTextGenerationTest\(id, access\.scope\.userId!, workspaceId\) \}\)/)
+  assert.match(route, /row\.serviceType === 'tts'/)
+  assert.match(route, /return success\(c, \{ ok: true, \.\.\.await runTtsGenerationTest\(id, access\.scope\.userId!, workspaceId\) \}\)/)
   assert.match(route, /row\.serviceType === 'image' \|\| row\.serviceType === 'video'/)
-  assert.match(route, /return success\(c, \{ ok: true, \.\.\.await submitMediaGenerationTest\(row\.serviceType, id, user\.id\) \}\)/)
+  assert.match(route, /return success\(c, \{ ok: true, \.\.\.await submitMediaGenerationTest\(row\.serviceType, id, access\.scope\.userId!, workspaceId\) \}\)/)
 })
 
 test('agents: createTextModel 接受显式配置与 maxOutputTokens，测试不回退默认', () => {
@@ -123,19 +127,23 @@ test('ai.ts: getResumeConfigById 精确取配置且不过模型调用总开关',
   assert.doesNotMatch(fn, /assertAiCallEnabled/)
 })
 
-test('tasks 路由：无项目但落了 user_id 的任务只归本人', () => {
+test('tasks 路由：项目按能力授权，无项目任务只归操作者本人', () => {
   const route = readTasksRouteSources(new URL('..', import.meta.url))
-  // 单任务读/重试/删除共用归属校验
-  assert.match(route, /else if \(row\.userId != null && row\.userId !== user\.id\) throw new OwnershipError\(404, '任务不存在'\)/)
-  // 列表与云排队对比条件同样收紧（不再放行全部 dramaId IS NULL 行）
-  const listBlock = route.slice(route.indexOf("} else {", route.indexOf('// GET /tasks')), route.indexOf('if (type) conds.push'))
-  // F-20：已删除「userId IS NULL OR」双 NULL 放行分支，无项目任务只归本人
-  assert.match(listBlock, /const ownCond = and\(\n\s*isNull\(schema\.sysTask\.dramaId\),\n\s*eq\(schema\.sysTask\.userId, user\.id\),\n\s*\)/)
-  assert.doesNotMatch(listBlock, /or\(isNull\(schema\.sysTask\.dramaId\), inArray/)
-  assert.doesNotMatch(listBlock, /userId\} IS NULL OR/)
-  // 云排队对比同样按「无项目只归本人」判定（双 NULL 历史行不可见）
-  const cloudBlock = route.slice(route.indexOf('// 本人归属'), route.indexOf('const localRows'))
+  // 单任务读/重试/删除共用 ProjectActor 归属校验
+  assert.match(route, /export async function getTaskOwned\(id: number, actor: ProjectActor/)
+  assert.match(route, /await getProjectForActor\(actor, row\.dramaId, capability\)/)
+  assert.match(route, /row\.workspaceId !== actor\.workspace\.id \|\| row\.userId !== actor\.user\.id/)
+  assert.match(route, /getTaskOwned\(id, projectActor\(c\), 'edit'\)/)
+  // 列表作用域同时收紧工作室与项目授权，无项目任务仍只归本人
+  const listFn = route.slice(route.indexOf('export async function taskListScope'), route.indexOf('export async function assertTaskInputForActor'))
+  assert.match(listFn, /const ownCond = and\(isNull\(schema\.sysTask\.dramaId\), eq\(schema\.sysTask\.userId, actor\.user\.id\)\)/)
+  assert.match(listFn, /eq\(schema\.sysTask\.workspaceId, actor\.workspace\.id\)/)
+  assert.doesNotMatch(listFn, /or\(isNull\(schema\.sysTask\.dramaId\), inArray/)
+  assert.doesNotMatch(listFn, /userId\} IS NULL OR/)
+  // 云排队对比复用同一 scope，不能再按旧个人项目集合放行
+  const cloudBlock = route.slice(route.indexOf('export async function handleCloudQueue'), route.indexOf('const cmp = compareLocalWithCloud'))
   assert.ok(cloudBlock.length > 0, '云排队归属片段未找到')
-  assert.match(cloudBlock, /and\(isNull\(schema\.sysTask\.dramaId\), eq\(schema\.sysTask\.userId, user\.id\)\)/)
-  assert.doesNotMatch(cloudBlock, /userId\} IS NULL OR/)
+  assert.match(cloudBlock, /taskListScope\(projectActor\(c\)\)/)
+  assert.match(cloudBlock, /scope\.condition/)
+  assert.doesNotMatch(cloudBlock, /ownedDramaIds|ownerCond|userId\} IS NULL OR/)
 })

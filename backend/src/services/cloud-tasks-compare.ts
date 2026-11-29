@@ -8,13 +8,9 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
 import type { CloudTaskItem } from './cloud-tasks-fetch.js'
+import { aiConfigRowMatchesScope, resolveAiConfigScope } from './ai-config-scope.js'
 
-/** api_key 掩码：只露前 4 后 4，展示他人网关时防泄露 */
-export function maskApiKey(key: string | null | undefined): string {
-  if (!key) return ''
-  if (key.length <= 8) return '****'
-  return `${key.slice(0, 4)}****${key.slice(-4)}`
-}
+export { maskApiKey } from './ai-config-redaction.js'
 
 type ResolveResult =
   | { cfg: { id: number; name: string; provider: string | null; apiKey: string; model: string | null }; model: string; models: string[] }
@@ -26,11 +22,13 @@ type ResolveResult =
  * 模型优先显式参数，配置 model 为 JSON 数组时返回全部模型（多池聚合查询），model 取首项为主模型；
  * 仍无法解析时从近 7 天本地任务动态推导，最后回退默认值。返回的 models 至少含 1 个元素
  */
-export async function resolveCloudQueryTarget(configId?: number, modelParam?: string, userId?: number): Promise<ResolveResult> {
+export async function resolveCloudQueryTarget(configId?: number, modelParam?: string, userId?: number, workspaceId?: number | null): Promise<ResolveResult> {
   let cfg
+  const scope = workspaceId == null ? null : await resolveAiConfigScope({ userId, workspaceId })
+  if (workspaceId != null && !scope) return { error: { status: 404, message: 'AI 配置不存在' } }
   if (configId) {
     const [row] = await db.select().from(schema.aiServiceConfigs).where(eq(schema.aiServiceConfigs.id, configId))
-    if (!row) return { error: { status: 404, message: 'AI 配置不存在' } }
+    if (!row || (scope && !aiConfigRowMatchesScope(row, scope))) return { error: { status: 404, message: 'AI 配置不存在' } }
     cfg = row
   } else {
     // WHERE 下推：视频类型 + dashscope + 启用（指定用户时再限定属主），优先级降序取首条
@@ -39,7 +37,8 @@ export async function resolveCloudQueryTarget(configId?: number, modelParam?: st
       eq(schema.aiServiceConfigs.provider, 'dashscope'),
       eq(schema.aiServiceConfigs.isActive, true),
     ]
-    if (userId != null) conds.push(eq(schema.aiServiceConfigs.userId, userId))
+    if (scope) conds.push(eq(schema.aiServiceConfigs.workspaceId, scope.workspaceId!))
+    else if (userId != null) conds.push(eq(schema.aiServiceConfigs.userId, userId))
     const rows = await db.select().from(schema.aiServiceConfigs)
       .where(and(...conds))
       .orderBy(desc(schema.aiServiceConfigs.priority))
@@ -69,7 +68,11 @@ export async function resolveCloudQueryTarget(configId?: number, modelParam?: st
   if (!model) {
     const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
     const recent = await db.select({ model: schema.sysTask.model, c: sql<number>`COUNT(*)` }).from(schema.sysTask)
-      .where(and(eq(schema.sysTask.type, 'video'), sql`${schema.sysTask.createdAt} >= ${weekAgo}`))
+      .where(and(
+        eq(schema.sysTask.type, 'video'),
+        sql`${schema.sysTask.createdAt} >= ${weekAgo}`,
+        scope?.workspaceId != null ? eq(schema.sysTask.workspaceId, scope.workspaceId) : undefined,
+      ))
       .groupBy(schema.sysTask.model)
       .orderBy(sql`COUNT(*) DESC`)
       .limit(1)

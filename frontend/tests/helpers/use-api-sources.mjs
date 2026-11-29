@@ -7,12 +7,18 @@ import { readFileSync } from 'node:fs'
 const PARTS = [
   'app/composables/useApi.ts',
   'app/api/core.ts',
+  'app/api/workspace.ts',
   'app/api/drama.ts',
   'app/api/assets.ts',
+  'app/api/subject.ts',
+  'app/api/voice.ts',
+  'app/api/dub.ts',
   'app/api/tasks.ts',
   'app/api/novel.ts',
   'app/api/production.ts',
   'app/api/config.ts',
+  'app/api/openApi.ts',
+  'app/api/playground.ts',
   'app/api/admin.ts',
   'app/api/auth.ts',
 ]

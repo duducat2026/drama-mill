@@ -9,23 +9,23 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
           </svg>
-          返回项目
+          {{ t('nav.backProject') }}
         </button>
         <div class="studio-identity">
           <h1 class="studio-title">{{ drama.title }}</h1>
           <div class="studio-episode-nav">
-            <button type="button" class="studio-epnav-btn" :disabled="!prevEpisode" :title="prevEpisode ? `上一集 · 第 ${epNumberOf(prevEpisode)} 集` : '已是第一集'" @click="goEpisodeWorkbench(prevEpisode)">
+            <button type="button" class="studio-epnav-btn" :disabled="!prevEpisode" :title="prevEpisode ? `${t('nav.previousEpisode')} · ${t('nav.episode', { number: epNumberOf(prevEpisode) })}` : t('nav.firstEpisode')" @click="goEpisodeWorkbench(prevEpisode)">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
-            <span class="studio-episode-chip">第 {{ episodeNumber }} 集</span>
-            <button type="button" class="studio-epnav-btn" :disabled="!nextEpisode" :title="nextEpisode ? `下一集 · 第 ${epNumberOf(nextEpisode)} 集` : '已是最后一集'" @click="goEpisodeWorkbench(nextEpisode)">
+            <span class="studio-episode-chip">{{ t('nav.episode', { number: episodeNumber }) }}</span>
+            <button type="button" class="studio-epnav-btn" :disabled="!nextEpisode" :title="nextEpisode ? `${t('nav.nextEpisode')} · ${t('nav.episode', { number: epNumberOf(nextEpisode) })}` : t('nav.lastEpisode')" @click="goEpisodeWorkbench(nextEpisode)">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
           </div>
           <div class="studio-meta-row">
             <span class="studio-meta-pill">{{ currentSubStageLabel }}</span>
             <span class="studio-meta-pill is-progress">{{ pipelineProgress }}/{{ pipelineTotal }}</span>
-            <span class="studio-meta-inline">{{ chars.length }} 角色 · {{ sbs.length }} 段落</span>
+            <span class="studio-meta-inline">{{ t('nav.episodeMeta', { characters: chars.length, shots: sbs.length }) }}</span>
             <button v-if="epTimings?.total_duration_ms" class="studio-meta-pill is-pill-btn" title="查看各阶段耗时" @click="showTimings = true">耗时 {{ fmtDuration(epTimings.total_duration_ms) }}</button>
             <button v-if="epCostData" class="studio-meta-pill is-pill-btn" title="查看成本明细" @click="showCost = true">成本 ¥{{ epCostData.episode_cost ?? '0' }}</button>
           </div>
@@ -88,16 +88,16 @@
           </button>
           <button class="btn" @click="refresh">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-            刷新
+            {{ t('common.refresh') }}
           </button>
           <button class="btn task-drawer-trigger" @click="openTaskDrawer">
             <ListTodo :size="12" />
-            任务
+            {{ t('nav.tasks') }}
             <span v-if="genTaskActiveCount" class="task-drawer-badge">{{ genTaskActiveCount }}</span>
           </button>
           <button class="btn btn-primary" @click="panel = mergeUrl ? 'export' : (sbs.length ? 'production' : 'script')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            {{ mergeUrl ? '查看成片' : (sbs.length ? '继续制作' : '开始制作') }}
+            {{ mergeUrl ? t('nav.viewFilm') : (sbs.length ? t('nav.continueProduction') : t('nav.startProduction')) }}
           </button>
         </div>
         <!-- 工作台为独立全屏布局(不带全站顶栏)，账号区在此页同样常驻最右 -->
@@ -119,6 +119,7 @@ import { EPISODE_WB } from '~/composables/episode/workbench-context'
 import { ListTodo, Lock, Power, TriangleAlert } from 'lucide-vue-next'
 
 const wb = inject(EPISODE_WB)
+const { t } = useI18n()
 const {
   drama, dramaId, episode, prevEpisode, epNumberOf, goEpisodeWorkbench,
   episodeNumber, nextEpisode, currentSubStageLabel, pipelineProgress,

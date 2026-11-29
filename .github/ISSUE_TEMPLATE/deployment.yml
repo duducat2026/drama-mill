@@ -1,0 +1,67 @@
+name: 配置或部署问题
+description: 报告环境变量、Docker、PM2、Nginx、备份或恢复问题
+labels: [deployment, configuration]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿粘贴真实 `.env`、口令、令牌、私钥或完整备份内容。只提供变量名和可公开的非敏感值。
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 Commit
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - Docker Compose
+        - 裸机 PM2
+        - 本地开发
+        - 远端发布
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息
+      description: OS、Node/npm、Docker/Compose、MySQL、Nginx 版本与部署拓扑。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 附上已脱敏的错误、readiness 响应或相关命令输出。
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: 相关变量与命令
+      description: 不要包含变量值中的任何真实凭据。
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: 已执行的检查
+      description: 例如 compose config、db:check、readiness、nginx -t、目录权限。
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索现有 Issue。
+          required: true
+        - label: 我已移除凭据、用户数据和敏感路径。
+          required: true

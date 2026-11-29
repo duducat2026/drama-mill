@@ -30,6 +30,7 @@ import { toSnakeCase } from '../utils/transform.js'
 const app = new Hono()
 
 const VALUE_PATTERN = /^[a-z0-9][a-z0-9-]*$/
+const REGION_VALUES = ['east_asia', 'southeast_asia', 'latin_america', 'north_america', 'europe', 'global']
 
 const isSystemRow = (row: { userId: number | null }) => row.userId === null
 
@@ -47,9 +48,11 @@ function canModify(row: typeof schema.stylePresets.$inferSelect, user: { id: num
 app.get('/', async (c) => {
   const user = c.get('user')
   const all = c.req.query('all') === '1'
+  const region = c.req.query('region')
   const rows = await db.select().from(schema.stylePresets)
     .where(or(isNull(schema.stylePresets.userId), eq(schema.stylePresets.userId, user.id)))
-  const visible = all ? rows : rows.filter(r => r.isActive)
+  const visible = (all ? rows : rows.filter(r => r.isActive))
+    .filter(r => !region || r.region === region)
   // 排序稳定：sort_order 小的在前，同值按 id 兜底
   visible.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
   return success(c, visible.map(toPresetDto))
@@ -63,6 +66,9 @@ app.post('/', async (c) => {
   if (!body.value?.trim()) return badRequest(c, '风格 key 必填')
   if (!VALUE_PATTERN.test(body.value.trim())) return badRequest(c, '风格 key 仅支持小写字母、数字、中划线')
   if (!body.prompt?.trim()) return badRequest(c, '提示词片段必填')
+  if (body.region != null && (typeof body.region !== 'string' || !REGION_VALUES.includes(body.region))) {
+    return badRequest(c, '风格地区无效')
+  }
 
   const isSystem = !!body.is_system && user.role === 'admin'
   const value = body.value.trim()
@@ -80,6 +86,7 @@ app.post('/', async (c) => {
     isActive: body.is_active === false || body.is_active === 0 ? false : true,
     sortOrder: Number(body.sort_order ?? body.sortOrder ?? 0),
     description: body.description || null,
+    region: typeof body.region === 'string' ? body.region : null,
     prompt: body.prompt.trim(),
     value,
     name: body.name.trim(),
@@ -105,6 +112,12 @@ app.put('/:id', async (c) => {
   if (body.name !== undefined) updates.name = String(body.name).trim()
   if (body.prompt !== undefined) updates.prompt = String(body.prompt).trim()
   if (body.description !== undefined) updates.description = body.description || null
+  if (body.region !== undefined) {
+    if (body.region !== null && (typeof body.region !== 'string' || !REGION_VALUES.includes(body.region))) {
+      return badRequest(c, '风格地区无效')
+    }
+    updates.region = body.region
+  }
   if (body.sort_order !== undefined || body.sortOrder !== undefined) {
     updates.sortOrder = Number(body.sort_order ?? body.sortOrder)
   }

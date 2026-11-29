@@ -35,7 +35,6 @@
                     <span class="sb-duration-unit">s</span>
                   </span>
                   <span v-if="selectedSb.video_model" class="sb-field-label" :title="`视频模型: ${selectedSb.video_model}${selectedSb.video_attempt_count > 1 ? `（生成 ${selectedSb.video_attempt_count} 次）` : ''}`">模型 {{ selectedSb.video_model }}{{ selectedSb.video_attempt_count > 1 ? ` · ×${selectedSb.video_attempt_count}` : '' }}</span>
-                  <!-- 角色/场景/道具绑定已移至右侧参考素材面板 -->
                 </div>
 
                 <div class="storyboard-editor-scroll">
@@ -76,6 +75,7 @@
                         placeholder="用 @角色名 / @场景名 / @道具名 引用参考素材，按 3 秒一段换行描述画面运动与镜头；也可点 AI 生成由提示词 Agent 自动创作…"
                         @commit="v => updateField(selectedSb, 'video_prompt', v)"
                       />
+                      <ShotTagPicker :sb="selectedSb" :update-field="updateField" />
                     </div>
                   </div>
                 </div>
@@ -84,6 +84,7 @@
 
 <script setup>
 import { EPISODE_WB } from '~/composables/episode/workbench-context'
+import ShotTagPicker from '~/components/episode/ShotTagPicker.vue'
 import { Loader2 } from 'lucide-vue-next'
 
 const wb = inject(EPISODE_WB)

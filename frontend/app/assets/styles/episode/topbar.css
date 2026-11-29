@@ -1,7 +1,7 @@
 /* Drama Mill — episode 工作台样式（自 episode.workbench.css 按组件归属机械拆分）
    AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com> */
 
-.studio-topbar { 
+.studio-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -16,12 +16,12 @@
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
-.studio-topbar-main { 
+.studio-topbar-main {
   background: var(--surface-raised);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
 }
-.studio-topbar-main { 
+.studio-topbar-main {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -32,7 +32,7 @@
   background: transparent;
   min-width: 0;
 }
-.studio-topbar .topbar-back { 
+.studio-topbar .topbar-back {
   width: auto;
   min-width: 72px;
   padding: 0 12px;
@@ -41,20 +41,20 @@
   white-space: nowrap;
   font-size: 11px;
 }
-.studio-identity { 
+.studio-identity {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
-.studio-title { 
+.studio-title {
   font-size: 13px;
   line-height: 1;
   letter-spacing: -0.04em;
   white-space: nowrap;
 }
-.studio-episode-chip { 
+.studio-episode-chip {
   display: inline-flex;
   align-items: center;
   height: 18px;
@@ -65,12 +65,12 @@
   font-size: 9px;
   font-weight: 700;
 }
-.studio-episode-nav { 
+.studio-episode-nav {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
-.studio-epnav-btn { 
+.studio-epnav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -84,22 +84,22 @@
   cursor: pointer;
   transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
 }
-.studio-epnav-btn:hover:not(:disabled) { 
+.studio-epnav-btn:hover:not(:disabled) {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
-.studio-epnav-btn:disabled { 
+.studio-epnav-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
-.studio-meta-row { 
+.studio-meta-row {
   display: flex;
   align-items: center;
   gap: 4px;
   flex-wrap: nowrap;
   min-width: 0;
 }
-.studio-meta-pill { 
+.studio-meta-pill {
   display: inline-flex;
   align-items: center;
   height: 18px;
@@ -111,21 +111,21 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.studio-meta-pill.is-stage { 
+.studio-meta-pill.is-stage {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
-.studio-meta-pill.is-progress { 
+.studio-meta-pill.is-progress {
   background: var(--success-bg);
   color: var(--success);
 }
-.studio-meta-inline { 
+.studio-meta-inline {
   font-size: 9px;
   color: var(--text-3);
   font-weight: 600;
   white-space: nowrap;
 }
-button.studio-meta-pill.is-pill-btn { 
+button.studio-meta-pill.is-pill-btn {
   border: none;
   cursor: pointer;
   font-family: inherit;
@@ -133,23 +133,23 @@ button.studio-meta-pill.is-pill-btn {
 }
 button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
-.studio-topbar-side { 
+.studio-topbar-side {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
-.studio-actions { 
+.studio-actions {
   display: flex;
   gap: 6px;
 }
-.studio-topbar .btn { 
+.studio-topbar .btn {
   height: 26px;
   padding: 0 9px;
   font-size: 10.5px;
   white-space: nowrap;
 }
-.back-btn { 
+.back-btn {
   min-width: 40px; width: auto; height: 40px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   gap: 6px;
@@ -161,15 +161,15 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
   font-weight: 650;
   line-height: 1;
 }
-.back-btn:hover { 
+.back-btn:hover {
   background: rgba(0,0,0,0.09);
   color: var(--text-0);
 }
-.back-btn:focus-visible { 
+.back-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3.5px var(--button-focus);
 }
-.studio-model-picks { 
+.studio-model-picks {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -177,7 +177,7 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
   padding-right: 12px;
   border-right: 1px solid var(--border);
 }
-.model-lock { 
+.model-lock {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -194,13 +194,13 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
 .model-lock:hover {  border-color: rgba(0,0,0,0.22); color: var(--text-1);
 }
-.model-lock.active { 
+.model-lock.active {
   border-color: var(--accent, #0071e3);
   background: var(--accent-bg, rgba(0,113,227,0.10));
   color: var(--accent, #0071e3);
   font-weight: 600;
 }
-.ai-call-chip { 
+.ai-call-chip {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -217,7 +217,7 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
 .ai-call-chip:hover {  border-color: rgba(0,0,0,0.22); color: var(--text-1);
 }
-.ai-call-chip.is-off { 
+.ai-call-chip.is-off {
   border-color: rgba(255,159,10,0.55);
   background: var(--warning-bg);
   color: #c93400;
@@ -225,7 +225,7 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
 .ai-call-chip:disabled {  opacity: 0.6; cursor: default;
 }
-.ai-call-off-bar { 
+.ai-call-off-bar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -237,7 +237,7 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
   color: #92400e;
   font-size: 12px;
 }
-.ai-call-off-action { 
+.ai-call-off-action {
   margin-left: auto;
   height: 22px;
   padding: 0 10px;
@@ -251,7 +251,7 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
 .ai-call-off-action:hover {  background: #fef3c7; color: #92400e;
 }
-.ai-call-off-link { 
+.ai-call-off-link {
   font-size: 11.5px;
   font-weight: 600;
   color: #b45309;
@@ -267,10 +267,10 @@ button.studio-meta-pill.is-pill-btn:hover {  filter: brightness(0.95);
 }
 .merge-card-meta .btn + .btn {  margin-left: 0;
 }
-.task-drawer-trigger { 
+.task-drawer-trigger {
   position: relative;
 }
-.task-drawer-badge { 
+.task-drawer-badge {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;

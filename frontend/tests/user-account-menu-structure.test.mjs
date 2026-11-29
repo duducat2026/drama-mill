@@ -23,7 +23,7 @@ test('useApi / useAuth 接通改密端点', () => {
   assert.match(useApi, /api\.post<\{ changed: boolean \}>\('\/auth\/change-password', d\)/)
   assert.match(useAuth, /async function changePassword\(oldPassword: string, newPassword: string, confirmPassword: string\)/)
   assert.match(useAuth, /await accountAPI\.changePassword\(\{ oldPassword, newPassword, confirmPassword \}\)/)
-  assert.match(useAuth, /return \{ token, user, isLoggedIn, isAdmin, login, fetchMe, logout, changePassword \}/)
+  assert.match(useAuth, /return \{ token, user, isLoggedIn, isAdmin, login, fetchMe, logout, changePassword, replaceToken \}/)
 })
 
 test('UserMenu: 用户名常驻 + 修改密码/退出登录下拉', () => {
@@ -53,7 +53,7 @@ test('ChangePasswordDialog: 三项必填 + 长度/一致性前端校验', () => 
 
 test('账号区常驻：全站顶栏最右 + 工作台顶栏', () => {
   // default 布局：header 最右侧固定账号区
-  assert.match(defaultLayout, /<div class="header-right">\s*<UserMenu \/>\s*<\/div>/)
+  assert.match(defaultLayout, /<div class="header-right">\s*<CommonLocaleSwitcher \/>\s*<UserMenu \/>\s*<\/div>/)
   assert.match(defaultLayout, /\.header-right \{\s*margin-left: auto;/)
   // 工作台走 studio 布局（自带顶栏），页面内同样挂账号区
   assert.match(episodeView, /<UserMenu size="sm" \/>/)

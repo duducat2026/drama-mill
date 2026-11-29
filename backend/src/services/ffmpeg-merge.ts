@@ -29,8 +29,14 @@ import { eq } from 'drizzle-orm'
 import { now } from '../utils/response.js'
 import { logTaskError, logTaskStart, logTaskSuccess, logTaskWarn } from '../utils/task-logger.js'
 import { extractVideoPoster } from '../utils/video-poster.js'
+import { registerMediaFiles } from './media-registry.js'
+import { ensureWorkspaceCapacityFor } from './workspace-quota.js'
+import {
+  estimateStoredOutputBytes, VIDEO_OUTPUT_MULTIPLIER, VIDEO_OUTPUT_OVERHEAD_BYTES,
+} from './workspace-output.js'
 import { runFfmpeg, runFfprobe, checkFfmpegSuite } from '../utils/ffmpeg.js'
 import { getAbsolutePath, buildAssetDir, tenantNestedPath, getStorageRoot } from '../utils/storage.js'
+import { applyMergeEffects, type MergeEffects } from './audio-mix.js'
 
 // 路径解析一律经 storage.ts 收口：兼容分类目录外置与绝对路径透传的历史数据
 function toAbsPath(relativePath: string): string {
@@ -42,7 +48,10 @@ function toAbsPath(relativePath: string): string {
  * 视频来源优先 videoUrl，兼容历史数据的 composedVideoUrl；
  * storyboardIds 非空时仅拼接勾选的镜头（依旧按镜号排序）。
  */
-export async function mergeEpisodeVideos(episodeId: number, dramaId: number, storyboardIds?: number[], userId?: number): Promise<number> {
+export async function mergeEpisodeVideos(
+  episodeId: number, dramaId: number, storyboardIds?: number[], userId?: number,
+  effects?: MergeEffects | null,
+): Promise<number> {
   let storyboards = await db.select().from(schema.storyboards)
     .where(eq(schema.storyboards.episodeId, episodeId))
     .orderBy(schema.storyboards.storyboardNumber)
@@ -74,6 +83,10 @@ export async function mergeEpisodeVideos(episodeId: number, dramaId: number, sto
   }
 
   const videos = clips.map(c => c.url)
+  const estimatedOutput = estimateStoredOutputBytes(videos, {
+    multiplier: VIDEO_OUTPUT_MULTIPLIER, overheadBytes: VIDEO_OUTPUT_OVERHEAD_BYTES,
+  })
+  await ensureWorkspaceCapacityFor({ userId, dramaId }, estimatedOutput)
 
   logTaskStart('MergeTask', 'episode-merge', { episodeId, dramaId, clips: videos.length })
 
@@ -96,7 +109,7 @@ export async function mergeEpisodeVideos(episodeId: number, dramaId: number, sto
   const mergeId = getInsertId(res)
 
   // 后台执行（租户上下文一路透传：成片按 {merged}/{user_id}/{drama_id}/ 分层落盘）
-  doMerge(mergeId, episodeId, dramaId, userId ?? null, videos).catch(async err => {
+  doMerge(mergeId, episodeId, dramaId, userId ?? null, videos, effects).catch(async err => {
     logTaskError('MergeTask', 'episode-merge', { mergeId, episodeId, error: err.message })
     console.error(`[Merge] Failed:`, err)
     await db.update(schema.videoMerges)
@@ -144,7 +157,10 @@ function pickVideoEncoder(): string[] {
   return encoderCache
 }
 
-async function doMerge(mergeId: number, episodeId: number, dramaId: number, userId: number | null, videos: string[]) {
+async function doMerge(
+  mergeId: number, episodeId: number, dramaId: number, userId: number | null, videos: string[],
+  effects?: MergeEffects | null,
+) {
   // concat 清单是临时文件，放存储根 temp 下（不归属任何素材分类目录）
   const listDir = path.join(getStorageRoot(), 'temp')
   fs.mkdirSync(listDir, { recursive: true })
@@ -196,7 +212,8 @@ async function doMerge(mergeId: number, episodeId: number, dramaId: number, user
   const mergedRelative = `static/merged/${tenantNestedPath(userId, dramaId)}/${outputFilename}`
 
   // 顺手抽一帧海报图，供导出页做封面
-  await extractVideoPoster(mergedRelative)
+  const posterPath = await extractVideoPoster(mergedRelative)
+  await registerMediaFiles([mergedRelative, posterPath], { userId, dramaId, episodeId })
 
   // merge 记录回填成片路径与完成态
   await db.update(schema.videoMerges)
@@ -209,6 +226,17 @@ async function doMerge(mergeId: number, episodeId: number, dramaId: number, user
     .where(eq(schema.episodes.id, episodeId))
 
   logTaskSuccess('MergeTask', 'episode-merge', { mergeId, episodeId, output: mergedRelative, duration, clips: videos.length })
+
+  // U3 后阶段：配音混流/字幕烧录在基础成片之上追加，产出新 merge 行（基础成片保留）
+  if (effects) {
+    try {
+      const outcome = await applyMergeEffects(mergeId, effects, userId)
+      if (outcome) logTaskSuccess('MergeTask', 'post-effects', { baseMergeId: mergeId, effectsMergeId: outcome.merge_id, subtitleMode: outcome.subtitle_mode, warnings: outcome.warnings.length })
+    } catch (err) {
+      // 后阶段失败不推翻基础成片：记下错误供前端展示，用户仍可播原拼接版
+      logTaskWarn('MergeTask', 'post-effects', { baseMergeId: mergeId, error: (err as Error).message.slice(0, 200) })
+    }
+  }
 }
 
 function getVideoDuration(filePath: string): Promise<number> {

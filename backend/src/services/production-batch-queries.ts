@@ -84,14 +84,30 @@ export async function getBatchDetail(batchId: number) {
 
 /** 用户的批次列表（概要）：只取最近 100 批，条目计数 GROUP BY 下推 SQL */
 const LIST_BATCHES_LIMIT = 100
-export async function listBatches(userId: number) {
+export async function listBatches(userId: number, workspaceId?: number, workspaceScoped = false, allowedDramaIds?: Set<number> | null) {
   const rows = await db.select().from(schema.productionBatches)
-    .where(and(eq(schema.productionBatches.userId, userId), isNull(schema.productionBatches.deletedAt)))
+    .where(and(
+      workspaceScoped && workspaceId ? eq(schema.productionBatches.workspaceId, workspaceId) : eq(schema.productionBatches.userId, userId),
+      isNull(schema.productionBatches.deletedAt),
+    ))
     .orderBy(sql`${schema.productionBatches.id} DESC`)
     .limit(LIST_BATCHES_LIMIT)
   if (!rows.length) return []
 
-  const batchIds = rows.map(r => r.id)
+  const candidateIds = rows.map(r => r.id)
+  let visibleRows = rows
+  if (allowedDramaIds) {
+    const items = await db.select({ batchId: schema.productionBatchItems.batchId, dramaId: schema.productionBatchItems.dramaId })
+      .from(schema.productionBatchItems).where(inArray(schema.productionBatchItems.batchId, candidateIds))
+    const blocked = new Set<number>()
+    for (const item of items) {
+      if (!allowedDramaIds.has(item.dramaId)) blocked.add(item.batchId)
+    }
+    visibleRows = rows.filter(row => !blocked.has(row.id))
+  }
+  if (!visibleRows.length) return []
+
+  const batchIds = visibleRows.map(r => r.id)
   const statusCounts = await db.select({
     batchId: schema.productionBatchItems.batchId,
     status: schema.productionBatchItems.status,
@@ -107,7 +123,7 @@ export async function listBatches(userId: number) {
   }
 
   const currentByBatch = new Map<number, typeof schema.productionBatchItems.$inferSelect>()
-  if (rows.some(r => r.status === 'running' || r.status === 'pending')) {
+  if (visibleRows.some(r => r.status === 'running' || r.status === 'pending')) {
     const activeItems = await db.select().from(schema.productionBatchItems)
       .where(and(
         inArray(schema.productionBatchItems.batchId, batchIds),
@@ -119,7 +135,7 @@ export async function listBatches(userId: number) {
     }
   }
 
-  return rows.map(row => {
+  return visibleRows.map(row => {
     const c = countMap.get(row.id) || {}
     const splitDone = c.split_done || 0
     return {

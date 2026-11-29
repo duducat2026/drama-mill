@@ -22,4 +22,10 @@
  */
 export * from './schema-content.js'
 export * from './schema-config.js'
+export * from './schema-tasks.js'
+export * from './schema-open-api.js'
 export * from './schema-catalog.js'
+export * from './schema-subjects.js'
+export * from './schema-audio.js'
+export * from './schema-overseas.js'
+export * from './schema-workspaces.js'

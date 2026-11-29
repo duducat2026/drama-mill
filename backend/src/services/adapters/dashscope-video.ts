@@ -81,6 +81,7 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
     const input: Record<string, any> = {}
     if (prompt) input.prompt = prompt
     if (img_url) input.img_url = img_url
+    if (record.negativePrompt) input.negative_prompt = record.negativePrompt
 
     const parameters: Record<string, any> = {
       size: RATIO_SIZES[(record.aspectRatio || '').trim()] || RATIO_SIZES['16:9'],
@@ -117,6 +118,7 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
     const input: Record<string, any> = {}
     if (prompt) input.prompt = prompt
     if (media.length) input.media = media
+    if (record.negativePrompt) input.negative_prompt = record.negativePrompt
 
     const parameters: Record<string, any> = {
       resolution: (record.resolution || '720P').toUpperCase(),
@@ -155,6 +157,7 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
 
     const input: Record<string, any> = { prompt }
     if (media.length) input.media = media
+    if (record.negativePrompt) input.negative_prompt = record.negativePrompt
 
     const parameters: Record<string, any> = {
       resolution: (record.resolution || '720P').toUpperCase(),

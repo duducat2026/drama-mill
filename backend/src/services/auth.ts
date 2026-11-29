@@ -42,6 +42,10 @@ export interface AuthUser {
   aiCallEnabled: boolean
   /** token 版本号：改密/登出/管理员重置口令时递增，使旧 token 立即失效 */
   tokenVersion?: number
+  workspaceId?: number
+  workspaceType?: 'personal' | 'team'
+  membershipVersion?: number
+  workspaceIds?: number[]
 }
 
 export type UserRow = typeof schema.users.$inferSelect
@@ -60,7 +64,7 @@ export function verifyPassword(password: string, hash: string): boolean {
 
 export function signToken(user: AuthUser): string {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, tv: user.tokenVersion || 0 },
+    { id: user.id, username: user.username, role: user.role, tv: user.tokenVersion || 0, wid: user.workspaceId, mv: user.membershipVersion, wids: user.workspaceIds },
     JWT_SECRET as string,
     { expiresIn: TOKEN_TTL, algorithm: 'HS256' } as jwt.SignOptions,
   )
@@ -74,6 +78,9 @@ export function verifyToken(token: string): AuthUser | null {
       username: string
       role: 'user' | 'admin'
       tv?: number
+      wid?: number
+      mv?: number
+      wids?: number[]
     }
     // 开关状态不入 token：鉴权中间件随后按用户行实时覆盖，关闭即时生效无需重新登录
     return {
@@ -83,6 +90,9 @@ export function verifyToken(token: string): AuthUser | null {
       nickname: null,
       aiCallEnabled: true,
       tokenVersion: payload.tv || 0,
+      workspaceId: payload.wid,
+      membershipVersion: payload.mv,
+      workspaceIds: Array.isArray(payload.wids) ? payload.wids.filter((id): id is number => Number.isInteger(id) && id > 0) : undefined,
     }
   } catch {
     return null

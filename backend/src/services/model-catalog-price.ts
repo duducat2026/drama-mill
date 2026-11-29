@@ -23,7 +23,7 @@ type RawPrice = {
 export type CatalogPricePlan = {
   provider: string
   model: string
-  billing_type: 'token' | 'image' | 'video_second'
+  billing_type: 'token' | 'image' | 'video_second' | 'char'
   input_price: number
   output_price: number
   unit_price: number
@@ -46,7 +46,7 @@ export function catalogUsdRate(): number {
   return Number.isFinite(n) && n > 0 ? n : 7.2
 }
 
-/** 按产品线优先级判定计费类型：视频(每秒) > 图片(每张) > token(输入/输出)；均不命中返回 null */
+/** 按产品线优先级判定计费类型：TTS(千字符) > 视频(每秒) > 图片(每张) > token(输入/输出)；均不命中返回 null */
 export function buildPlan(rows: RawPrice[], usdRate: number): CatalogPricePlan | null {
   const first = rows[0]
   const base = {
@@ -56,6 +56,13 @@ export function buildPlan(rows: RawPrice[], usdRate: number): CatalogPricePlan |
     source: first.source || first.source_url || 'model_list',
   }
   if (!base.model) return null
+
+  // 0) TTS 字符计费（U3）：单位含“字符”（元/千字符）；万字符档 ×10 归一到千字符口径
+  const charRows = rows.filter(r => hasUnit(r, /\u5b57\u7b26/) && !batch(r))
+  if (charRows.length) {
+    const per1k = Math.min(...charRows.map(r => toNum(r.price) * (isUsd(r) ? usdRate : 1) * (/\u4e07\u5b57\u7b26/.test(r.price_unit || '') ? 10 : 1)))
+    if (per1k > 0) return { ...base, billing_type: 'char', input_price: 0, output_price: 0, unit_price: round(per1k) }
+  }
 
   // 1) 视频：单位含“秒”且非 Batch 档；取最低每秒单价（与人工录入口径一致）
   const video = rows.filter(r => hasUnit(r, /\u79d2|\/s/i) && !batch(r))

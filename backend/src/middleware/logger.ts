@@ -49,21 +49,30 @@ export function maskSecrets(text: string): string {
     `${key}${'*'.repeat(value.length)}${quote}`)
 }
 
+/** 邀请 token 是路径参数，不能随请求路径进入日志或审计。 */
+export function redactRequestPath(path: string): string {
+  return path.replace(
+    /^(\/api\/v1\/workspaces\/invites\/)[^/]+(\/(?:preview|accept)\/?)$/,
+    '$1[redacted]$2',
+  )
+}
+
 /** 请求体超过这个体积就不进日志：clone().text() 会把整个 body 读进内存 */
 const BODY_LOG_MAX = 1024 * 1024 // 1MB
+const PRIVATE_BODY_PATH = /^\/(?:open\/v1|api\/v1\/(?:playground|open-api\/keys))(?:\/|$)/
 
 /**
  * 全局日志中间件 — 打印请求方法/路径/状态/耗时/请求体
  */
 export const requestLogger: MiddlewareHandler = async (c, next) => {
   const method = c.req.method
-  const path = c.req.path
+  const path = redactRequestPath(c.req.path)
   const start = performance.now()
 
   // 打印请求
   const time = formatTime()
   let bodyInfo = ''
-  if (['POST', 'PUT', 'PATCH'].includes(method)) {
+  if (['POST', 'PUT', 'PATCH'].includes(method) && !PRIVATE_BODY_PATH.test(path)) {
     try {
       const contentType = c.req.header('Content-Type') || ''
       const contentLength = parseInt(c.req.header('Content-Length') || '0', 10)
@@ -104,7 +113,7 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
  */
 export const errorHandler: ErrorHandler = (err: any, c) => {
   const status = err?.status || 500
-  console.error(`${colors.red}[ERROR]${colors.reset} ${c.req.method} ${c.req.path}`)
+  console.error(`${colors.red}[ERROR]${colors.reset} ${c.req.method} ${redactRequestPath(c.req.path)}`)
   console.error(err?.stack || err?.message || err)
   return c.json({ code: status, message: err?.message || 'Internal Server Error' }, status)
 }

@@ -26,7 +26,9 @@ import { eq } from 'drizzle-orm'
 import { db, getInsertId, schema } from '../db/index.js'
 import { success, created, now, badRequest } from '../utils/response.js'
 import { toSnakeCase } from '../utils/transform.js'
-import { getEpisodeOwned, getStoryboardOwned } from '../services/ownership.js'
+import { assertEpisodeForActor, getStoryboardForActor } from '../services/project-access.js'
+import { projectActor } from '../utils/workspace-scope.js'
+import { invalidateStoryboardTranslations } from '../services/translate-source.js'
 import { logTaskPayload, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
@@ -97,20 +99,20 @@ async function validateStoryboardBindings(
 
 // POST /storyboards —— 在指定集下创建镜头，同时落角色/道具关联
 app.post('/', async (c) => {
-  const user = c.get('user')
   const body = await c.req.json()
+  const episodeId = Number(body.episode_id)
   const ts = now()
-  await getEpisodeOwned(Number(body.episode_id), user)
-  logTaskStart('StoryboardAPI', 'create', { episodeId: body.episode_id, sceneId: body.scene_id, shotNumber: body.storyboard_number || 1, characterIds: body.character_ids })
+  await assertEpisodeForActor(projectActor(c), episodeId, undefined, 'edit')
+  logTaskStart('StoryboardAPI', 'create', { episodeId, sceneId: body.scene_id, shotNumber: body.storyboard_number || 1, characterIds: body.character_ids })
   logTaskPayload('StoryboardAPI', 'create body', body)
-  await validateStoryboardBindings(body.episode_id, body.scene_id, body.character_ids, body.prop_ids)
+  await validateStoryboardBindings(episodeId, body.scene_id, body.character_ids, body.prop_ids)
 
   const res = await db.insert(schema.storyboards).values({
     duration: body.duration || 10,
     sceneId: body.scene_id,
     description: body.description,
     title: body.title,
-    episodeId: body.episode_id,
+    episodeId,
     storyboardNumber: body.storyboard_number || 1,
     createdAt: ts,
     updatedAt: ts,
@@ -129,10 +131,9 @@ app.post('/', async (c) => {
 
 // PUT /storyboards/:id —— body 里出现哪个 snake 字段就更新哪个 camel 列
 app.put('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
   const body = await c.req.json()
-  const storyboard = await getStoryboardOwned(id, user)
+  const storyboard = await getStoryboardForActor(projectActor(c), id, 'edit')
   logTaskStart('StoryboardAPI', 'update', { fields: Object.keys(body), episodeId: storyboard.episodeId, storyboardId: id })
   logTaskPayload('StoryboardAPI', 'update body', body)
 
@@ -142,6 +143,10 @@ app.put('/:id', async (c) => {
     video_prompt: 'videoPrompt',
     image_prompt: 'imagePrompt', scene_id: 'sceneId', location: 'location',
     time: 'time', atmosphere: 'atmosphere', result: 'result',
+    // U6 镜头参数结构化五字段：composition/lighting 点选标签、negative_prompt 与扩写开关/产物
+    composition: 'composition', lighting: 'lighting',
+    negative_prompt: 'negativePrompt', prompt_extend: 'promptExtend',
+    extended_prompt: 'extendedPrompt',
     bgm_prompt: 'bgmPrompt', sound_effect: 'soundEffect',
     video_url: 'videoUrl',
   }
@@ -159,6 +164,9 @@ app.put('/:id', async (c) => {
     'prop_ids' in body ? body.prop_ids : await getStoryboardPropIds(id),
   )
 
+  if ('description' in body && body.description !== storyboard.description) {
+    await invalidateStoryboardTranslations(id)
+  }
   await db.update(schema.storyboards).set(updates).where(eq(schema.storyboards.id, id))
   if ('character_ids' in body) await syncStoryboardCharacters(id, body.character_ids || [])
   if ('prop_ids' in body) await syncStoryboardProps(id, body.prop_ids || [])
@@ -168,9 +176,9 @@ app.put('/:id', async (c) => {
 
 // DELETE /storyboards/:id —— 先拆两张关联表再删主行
 app.delete('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getStoryboardOwned(id, user)
+  await getStoryboardForActor(projectActor(c), id, 'edit')
+  await invalidateStoryboardTranslations(id)
   logTaskStart('StoryboardAPI', 'delete', { storyboardId: id })
   await db.delete(schema.storyboardCharacters).where(eq(schema.storyboardCharacters.storyboardId, id))
   await db.delete(schema.storyboardProps).where(eq(schema.storyboardProps.storyboardId, id))

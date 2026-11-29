@@ -22,12 +22,15 @@
  */
 import type { Context, Next } from 'hono'
 import { getUserById, verifyToken, type AuthUser } from '../services/auth.js'
+import { resolveWorkspaceContext } from '../services/workspace-context.js'
+import type { WorkspaceContext } from '../utils/workspace-scope.js'
 
 const AUTH_WHITELIST = ['/api/v1/health', '/api/v1/auth/login']
 
 declare module 'hono' {
   interface ContextVariableMap {
     user: AuthUser
+    workspace: WorkspaceContext
   }
 }
 
@@ -53,7 +56,7 @@ export async function authMiddleware(c: Context, next: Next) {
     return c.json({ code: 401, message: '登录已失效，请重新登录' }, 401)
   }
 
-  c.set('user', {
+  const authUser: AuthUser = {
     id: row.id,
     username: row.username,
     role: row.role as 'user' | 'admin',
@@ -61,7 +64,18 @@ export async function authMiddleware(c: Context, next: Next) {
     // 模型调用总开关随请求注入：鉴权已查过用户行，下游判定零额外查询
     aiCallEnabled: row.aiCallEnabled !== false,
     tokenVersion: row.tokenVersion || 0,
-  })
+    workspaceId: payload.workspaceId,
+    membershipVersion: payload.membershipVersion,
+    workspaceIds: payload.workspaceIds,
+  }
+  const workspace = await resolveWorkspaceContext(authUser, payload)
+  if (!workspace) {
+    return c.json({ code: 403, message: '工作室权限已失效，请重新切换' }, 403)
+  }
+
+  authUser.workspaceType = workspace.type
+  c.set('user', authUser)
+  c.set('workspace', workspace)
   return next()
 }
 

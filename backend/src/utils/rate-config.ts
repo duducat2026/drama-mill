@@ -47,6 +47,8 @@ export const TEXT_AI_MIN_INTERVAL_MS = Math.max(0, Number(process.env.TEXT_AI_MI
 const GEN_MAX_CONCURRENT = envInt('GEN_MAX_CONCURRENT', 3)
 export const GEN_MAX_CONCURRENT_IMAGE = envInt('GEN_MAX_CONCURRENT_IMAGE', GEN_MAX_CONCURRENT)
 export const GEN_MAX_CONCURRENT_VIDEO = envInt('GEN_MAX_CONCURRENT_VIDEO', GEN_MAX_CONCURRENT)
+// U3 TTS 配音：同步短任务不入 image/video 槽位体系，单独信号量限并发（默认 2，保守吃 QPS）
+export const GEN_MAX_CONCURRENT_TTS = envInt('GEN_MAX_CONCURRENT_TTS', 2)
 
 // ─── 批量生产编排 ─────────────────────────────────────
 // 同时生产的短剧数：默认 1（严格按上传顺序逐部推进，最省配额）
@@ -151,6 +153,7 @@ export function getRateConfig() {
     generation: {
       image_max_concurrent: GEN_MAX_CONCURRENT_IMAGE,
       video_max_concurrent: GEN_MAX_CONCURRENT_VIDEO,
+      tts_max_concurrent: GEN_MAX_CONCURRENT_TTS,
       submit_interval_ms: Math.max(0, Number(process.env.GEN_SUBMIT_INTERVAL_MS || 2000)),
       upstream_video_pending_watermark: UPSTREAM_VIDEO_PENDING_WATERMARK,
       upstream_watermark_check_interval_ms: UPSTREAM_WATERMARK_CHECK_INTERVAL_MS,

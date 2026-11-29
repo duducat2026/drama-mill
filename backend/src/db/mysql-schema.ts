@@ -22,19 +22,42 @@
 import type { Pool } from 'mysql2/promise'
 import { mysqlSchemaContentStatements } from './mysql-schema-content.js'
 import { mysqlSchemaPlatformStatements } from './mysql-schema-platform.js'
+import { mysqlSchemaOfficialAssetStatements, officialAssetSeedStatements } from './mysql-schema-official-assets.js'
+import { mysqlSchemaAudioStatements, officialVoiceSeedStatements } from './mysql-schema-audio.js'
+import { mysqlSchemaOverseasStatements } from './mysql-schema-overseas.js'
+import { mysqlSchemaOpenApiStatements } from './mysql-schema-open-api.js'
+import { mysqlSchemaWorkspaceStatements } from './mysql-schema-workspaces.js'
 
 export { mysqlSchemaContentStatements } from './mysql-schema-content.js'
 export { mysqlSchemaPlatformStatements } from './mysql-schema-platform.js'
+export { mysqlSchemaOpenApiStatements } from './mysql-schema-open-api.js'
 export {
   mysqlDataSeedStatements,
   novelSplitTemplateSeeds,
   stylePresetSeeds,
 } from './mysql-schema-seeds.js'
+export {
+  mysqlSchemaOfficialAssetStatements,
+  officialAssetSeedStatements,
+  officialCharacterSeeds,
+  officialSceneSeeds,
+  officialPropSeeds,
+} from './mysql-schema-official-assets.js'
+export {
+  mysqlSchemaAudioStatements,
+  presetVoiceSeeds,
+  officialVoiceSeedStatements,
+} from './mysql-schema-audio.js'
 
-/** 完整建表语句列表：内容 → 平台，保持与旧实现一致的顺序 */
+/** 完整建表语句列表：内容 → 平台 → U2 官方主体 → U3 音频 → U5 出海，保持旧实现顺序 */
 export const mysqlSchemaStatements: string[] = [
   ...mysqlSchemaContentStatements,
   ...mysqlSchemaPlatformStatements,
+  ...mysqlSchemaOfficialAssetStatements,
+  ...mysqlSchemaAudioStatements,
+  ...mysqlSchemaOverseasStatements,
+  ...mysqlSchemaOpenApiStatements,
+  ...mysqlSchemaWorkspaceStatements,
 ]
 
 export async function initMySqlSchema(pool: Pool) {
@@ -51,5 +74,13 @@ export async function runMysqlDataSeeds(pool: Pool) {
   const { mysqlDataSeedStatements } = await import('./mysql-schema-seeds.js')
   for (const seed of mysqlDataSeedStatements) {
     await pool.query(seed.sql, seed.params)
+  }
+  // U2 官方主体种子：依赖迁移补的 origin/official_key 列，必须后置且幂等
+  for (const seed of officialAssetSeedStatements) {
+    await pool.query(seed.sql, seed.params)
+  }
+  // U3 官方预设音色种子：voices 新表自建，key WHERE NOT EXISTS 幂等
+  for (const seed of officialVoiceSeedStatements(new Date().toISOString())) {
+    await pool.query(seed)
   }
 }

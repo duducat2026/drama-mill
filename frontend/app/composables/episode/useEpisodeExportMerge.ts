@@ -113,15 +113,48 @@ function mergeFileName(m) {
   return parts.filter(Boolean).join('-') + '.' + mediaExt(m?.merged_url || mergeUrl.value)
 }
 
+// U3 合成效果选项：配音替换原声 / 字幕烧录方式 / 背景音乐（BGM 仅收平台素材库相对路径）
+const mergeEffects = reactive({
+  dubEnabled: false,
+  dubLang: 'source',
+  subtitleMode: 'none',   // none | hard | soft
+  subtitleLang: 'source',
+  bgmPath: '',
+  bgmVolume: 0.25,
+})
+
+function mergeEffectsPayload() {
+  const payload: Record<string, any> = {}
+  const bgmPath = String(mergeEffects.bgmPath || '').trim()
+  if (mergeEffects.dubEnabled || bgmPath) {
+    payload.audio = { mode: mergeEffects.dubEnabled ? 'dub' : 'off', bgm_volume: mergeEffects.bgmVolume }
+    if (mergeEffects.dubEnabled && mergeEffects.dubLang !== 'source') payload.audio.dub_lang = mergeEffects.dubLang
+    if (bgmPath) {
+      if (!bgmPath.startsWith('static/')) {
+        toast.error('背景音乐必须为平台素材库内的相对路径（static/ 开头）')
+        return null
+      }
+      payload.audio.bgm_path = bgmPath
+    }
+  }
+  if (mergeEffects.subtitleMode === 'hard' || mergeEffects.subtitleMode === 'soft') {
+    payload.subtitle = mergeEffects.subtitleMode
+    if (mergeEffects.subtitleLang !== 'source') payload.subtitle_lang = mergeEffects.subtitleLang
+  }
+  return payload
+}
+
 async function doMerge(ids) {
   const storyboardIds = Array.isArray(ids) ? ids : undefined
   if (storyboardIds && !storyboardIds.length) {
     toast.error('请先勾选至少一个已生成视频的镜头')
     return
   }
+  const effects = mergeEffectsPayload()
+  if (effects === null) return
   try {
-    await mergeAPI.merge(epId.value, storyboardIds)
-    toast.success('拼接中...')
+    await mergeAPI.merge(epId.value, storyboardIds, Object.keys(effects).length ? effects : undefined)
+    toast.success(mergeEffects.dubEnabled || mergeEffects.subtitleMode !== 'none' || effects.audio?.bgm_path ? '拼接中（含混音后处理）...' : '拼接中...')
   } catch (e) {
     toast.error(e.message || '拼接失败')
     return
@@ -146,6 +179,6 @@ async function doMerge(ids) {
   }
 }
   return {
-    exportSelectedIds, exportMerges, exportSelTouched, exportReadyIds, exportSelectedReadyIds, isExportSelected, toggleExportSelect, toggleSelectAllExport, loadExportMerges, mergePollTimer, stopMergeStatusPolling, mergeToDelete, mergeDeleteLoading, askDeleteMerge, confirmDeleteMerge, dramaNamePart, episodeNoPart, shotFileName, MERGE_TITLE_PLACEHOLDER, mergeTitlePart, mergeFileName, doMerge,
+    exportSelectedIds, exportMerges, exportSelTouched, exportReadyIds, exportSelectedReadyIds, isExportSelected, toggleExportSelect, toggleSelectAllExport, loadExportMerges, mergePollTimer, stopMergeStatusPolling, mergeToDelete, mergeDeleteLoading, askDeleteMerge, confirmDeleteMerge, dramaNamePart, episodeNoPart, shotFileName, MERGE_TITLE_PLACEHOLDER, mergeTitlePart, mergeFileName, doMerge, mergeEffects,
   }
 }

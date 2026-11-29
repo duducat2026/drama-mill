@@ -4,8 +4,8 @@
  */
 import { userModelPriceAPI } from '~/composables/useApi'
 
-export const BILLING_BY_SERVICE = { text: 'token', image: 'image', video: 'video_second' }
-export const BILLING_LABELS = { token: '文本 (元/百万Token)', image: '图片 (元/张)', video_second: '视频 (元/秒)' }
+export const BILLING_BY_SERVICE = { text: 'token', image: 'image', video: 'video_second', tts: 'char' }
+export const BILLING_LABELS = { token: '文本 (元/百万Token)', image: '图片 (元/张)', video_second: '视频 (元/秒)', char: '配音 (元/千字符)' }
 
 /**
  * 模态目录：价格面板分节与目录导入弹窗共用。
@@ -15,6 +15,7 @@ export const MODALITIES = [
   { key: 'token', short: '文本', kicker: 'Text · 文本生成', unit: '元 / 百万 Token' },
   { key: 'image', short: '图片', kicker: 'Image · 图片生成', unit: '元 / 张' },
   { key: 'video_second', short: '视频', kicker: 'Video · 视频生成', unit: '元 / 秒' },
+  { key: 'char', short: '配音', kicker: 'TTS · 语音合成', unit: '元 / 千字符' },
 ]
 
 /**

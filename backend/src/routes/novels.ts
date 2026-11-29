@@ -20,13 +20,14 @@
  * 小说管理路由 — 上传入库（可直入小说库不建项目）+ 列表/修改/删除/预览 + 拆分任务控制 + 批量建项目
  */
 import { Hono } from 'hono'
-import { eq, and, inArray, isNull, like, desc, asc, sql } from 'drizzle-orm'
+import { eq, and, inArray, isNull, like, desc, asc, or, sql } from 'drizzle-orm'
 import mammoth from 'mammoth'
 import { db, getInsertId, schema } from '../db/index.js'
 import { success, created, badRequest, notFound, now } from '../utils/response.js'
 import { toSnakeCase } from '../utils/transform.js'
 import { countChars, detectChapters } from '../services/novel-split.js'
-import { getDramaOwned, getNovelOwned } from '../services/ownership.js'
+import { getNovelForActor, getProjectForActor, accessibleDramaIds, noProjectsCondition } from '../services/project-access.js'
+import { isWorkspaceManager, projectActor, workspacesEnabled } from '../utils/workspace-scope.js'
 import novelsProduction from './novels-production.js'
 
 const app = new Hono()
@@ -75,7 +76,7 @@ app.post('/upload', async (c) => {
   const file = body['file']
   if (!file || !(file instanceof File)) return badRequest(c, 'file is required')
   const dramaId = Number(body['drama_id']) || null
-  if (dramaId) await getDramaOwned(dramaId, user)
+  if (dramaId) await getProjectForActor(projectActor(c), dramaId, 'edit')
 
   if (!NOVEL_EXT.has(extOf(file.name))) return badRequest(c, '仅支持 .txt / .md / .docx 格式的小说文件')
   const buffer = await file.arrayBuffer()
@@ -97,6 +98,7 @@ app.post('/upload', async (c) => {
     chapterCount,
     splitStatus: 'uploaded',
     userId: user.id,
+    workspaceId: c.get('workspace').id,
     createdAt: ts,
     updatedAt: ts,
   })
@@ -126,7 +128,7 @@ app.get('/', async (c) => {
   const user = c.get('user')
   const dramaId = Number(c.req.query('drama_id'))
   if (dramaId) {
-    await getDramaOwned(dramaId, user)
+    await getProjectForActor(projectActor(c), dramaId, 'view')
     const rows = await db.select(NOVEL_SLIM_COLUMNS).from(schema.novels)
       .where(and(eq(schema.novels.dramaId, dramaId), isNull(schema.novels.deletedAt)))
     return success(c, rows.map(r => toSnakeCase(r)))
@@ -135,7 +137,14 @@ app.get('/', async (c) => {
   const page = Math.max(1, Number(c.req.query('page') || 1))
   const pageSize = Math.min(100, Math.max(1, Number(c.req.query('page_size') || 20)))
   const keyword = (c.req.query('keyword') || '').trim()
-  const conds: any[] = [eq(schema.novels.userId, user.id), isNull(schema.novels.deletedAt)]
+  const conds: any[] = [isNull(schema.novels.deletedAt)]
+  if (workspacesEnabled()) {
+    conds.push(eq(schema.novels.workspaceId, c.get('workspace').id))
+    const accessible = await accessibleDramaIds(projectActor(c))
+    if (accessible) conds.push(or(isNull(schema.novels.dramaId), accessible.size ? inArray(schema.novels.dramaId, [...accessible]) : noProjectsCondition()))
+  } else {
+    conds.push(eq(schema.novels.userId, user.id))
+  }
   if (keyword) conds.push(like(schema.novels.title, `%${keyword}%`))
   const where = and(...conds)
 
@@ -169,7 +178,7 @@ app.get('/', async (c) => {
 app.get('/:id/content', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const novel = await getNovelOwned(id, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'view')
   return success(c, {
     id: novel.id,
     title: novel.title,
@@ -186,7 +195,7 @@ app.get('/:id/content', async (c) => {
 app.get('/:id/dramas', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const novel = await getNovelOwned(id, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'view')
   if (!novel.dramaId) return success(c, [])
   const [drama] = await db.select({
     id: schema.dramas.id,
@@ -209,7 +218,7 @@ app.get('/:id/dramas', async (c) => {
 app.put('/:id', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const novel = await getNovelOwned(id, user)
+  const novel = await getNovelForActor(projectActor(c), id, 'edit')
   const body = await c.req.json().catch(() => ({}))
   const updates: Record<string, any> = { updatedAt: now() }
   if (body.title !== undefined) {
@@ -237,7 +246,7 @@ app.put('/:id', async (c) => {
 app.delete('/:id', async (c) => {
   const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getNovelOwned(id, user)
+  await getNovelForActor(projectActor(c), id, 'manage')
   await db.update(schema.novels).set({ deletedAt: now(), updatedAt: now() }).where(eq(schema.novels.id, id))
   return success(c, { id })
 })
@@ -249,9 +258,15 @@ app.post('/batch-delete', async (c) => {
   const ids: number[] = Array.isArray(body.ids) ? body.ids.map(Number).filter((n: number) => Number.isInteger(n) && n > 0) : []
   if (!ids.length) return badRequest(c, 'ids is required')
   if (ids.length > 500) return badRequest(c, '单次最多删除 500 部小说')
-  const rows = await db.select({ id: schema.novels.id, userId: schema.novels.userId }).from(schema.novels)
+  const rows = await db.select({ id: schema.novels.id, dramaId: schema.novels.dramaId, userId: schema.novels.userId, workspaceId: schema.novels.workspaceId }).from(schema.novels)
     .where(and(inArray(schema.novels.id, ids), isNull(schema.novels.deletedAt)))
-  const ownedIds = rows.filter(r => r.userId === user.id).map(r => r.id)
+  const accessible = workspacesEnabled() ? await accessibleDramaIds(projectActor(c), 'manage') : null
+  const ownedIds = rows.filter((row) => {
+    if (!workspacesEnabled()) return row.userId === user.id
+    if (row.workspaceId !== c.get('workspace').id) return false
+    if (row.dramaId) return accessible === null || accessible.has(row.dramaId)
+    return isWorkspaceManager(c.get('workspace').role) || row.userId === user.id
+  }).map(r => r.id)
   if (!ownedIds.length) return badRequest(c, '没有可删除的小说')
   await db.update(schema.novels).set({ deletedAt: now(), updatedAt: now() }).where(inArray(schema.novels.id, ownedIds))
   return success(c, { deleted: ownedIds.length })

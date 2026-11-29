@@ -21,8 +21,9 @@
  * 敏感词改写预检、未开通配置换配置重排、素材链接失效快速重排、失败落库与恢复配置解析。
  */
 import { db, schema } from '../db/index.js'
-import { eq } from 'drizzle-orm'
-import { getResumeConfig, parseConfigQpm } from './ai.js'
+import { and, desc, eq } from 'drizzle-orm'
+import { getResumeConfig, parseConfigQpm, parseConfigTemperature } from './ai.js'
+import { aiConfigScopeCondition, resolveAiConfigResumeScope } from './ai-config-scope.js'
 import { now } from '../utils/response.js'
 import { logTaskError, logTaskProgress, logTaskWarn } from '../utils/task-logger.js'
 import { ABANDONED_RETRY_COUNT } from './runtime-config.js'
@@ -30,6 +31,7 @@ import type { AIConfig } from './adapters/types'
 import { enqueueExecution } from './generation-queue.js'
 import { isConfigTestParams, parseTaskParams, taskLabel } from './generation-shared.js'
 import type { SysTaskRecord, TaskType } from './generation-shared.js'
+import { transitionReservedTask } from './workspace-reservations.js'
 
 // 绿网修正模块动态加载缓存：避免 generation ↔ moderation-fix 静态循环引用（仅首次失败时加载）
 let moderationFixModule: Promise<typeof import('./moderation-fix.js')> | null = null
@@ -64,13 +66,15 @@ export async function preSubmitVideoPrecheck(record: SysTaskRecord, params: Reco
   if (!mod.hasSensitiveTerms(record.prompt)) return null
 
   logTaskProgress('GreenNetPrecheck', 'rewrite-start', { id: record.id, fixCount: fixCount + 1, dramaId: record.dramaId })
-  const fixed = await mod.rewritePromptForModeration(record.prompt, record.type, record.userId, 'precheck')
+  const fixed = await mod.rewritePromptForModeration(record.prompt, record.type, record.userId, record.workspaceId, 'precheck')
   if (!fixed) return null
   try {
-    const meta = await (await import('./ai.js')).resolveTextConfigMeta(record.userId)
+    const meta = await (await import('./ai.js')).resolveTextConfigMeta(record.userId, undefined, record.workspaceId)
     await (await import('./cost.js')).recordTextUsageFromResult(fixed.result, meta, {
       userId: record.userId ?? null,
+      workspaceId: record.workspaceId ?? null,
       dramaId: record.dramaId ?? null,
+      configId: meta?.configId,
       detail: `green_net_precheck#task${record.id}`,
     })
   } catch { /* 成本记录失败不阻断预检 */ }
@@ -93,7 +97,7 @@ export async function requeueExpiredAssetTask(id: number): Promise<boolean> {
   if (params.configTest) return false
   const requeueCount = Number(params.assetExpiryRequeue) || 0
   if (requeueCount >= ASSET_EXPIRY_REQUEUE_MAX) return false
-  const config = await resolveResumeConfig(record.type as TaskType, record.provider, record.userId)
+  const config = await resolveResumeConfig(record.type as TaskType, record.provider, record.userId, record.workspaceId, params.configId)
   if (!config) return false
   const nextParams = { ...params, assetExpiryRequeue: requeueCount + 1 }
   await db.update(schema.sysTask)
@@ -121,13 +125,14 @@ export async function maybeHandleConfigFailure(id: number, message: string): Pro
     const params = parseTaskParams(record.params)
     const hadLock = params.configId != null
     // 在途任务的自愈重排不过总开关（开关判定统一在 processTask 提交前），避免在 catch 内抛出打断失败处理
-    const fallback = await getResumeConfig(record.type as TaskType, record.userId ?? undefined)
+    const fallback = await getResumeConfig(record.type as TaskType, record.userId ?? undefined, record.workspaceId)
     // 清锁定后仍解析到同一失效配置（无其它可用配置）：不再自动重排，落失败留给人工换配置/开通模型；
     // 同时停用失效配置，防止后续新任务继续选中它（仅当还有其它可用配置时停用，避免误伤唯一配置）
     if (fallback && hadLock && fallback.configId !== params.configId && params.configId) {
+      const scope = await resolveAiConfigResumeScope({ userId: record.userId, workspaceId: record.workspaceId })
       await db.update(schema.aiServiceConfigs)
         .set({ isActive: false, updatedAt: now() })
-        .where(eq(schema.aiServiceConfigs.id, params.configId))
+        .where(and(eq(schema.aiServiceConfigs.id, params.configId), aiConfigScopeCondition(scope)))
       logTaskWarn('AIConfig', 'auto-deactivated-unpurchased', { configId: params.configId, error: message.slice(0, 160) })
     }
     if (!fallback || (hadLock && fallback.configId === params.configId)) return false
@@ -156,9 +161,11 @@ export async function failTask(id: number, message: string, opts?: { abandon?: b
   // 重排会重新归一化参考图（本地读取/回退落盘文件），下次提交即得新链接（见 generation-refs.ts）
   if (isAssetExpiryError(message) && await requeueExpiredAssetTask(id)) return
   logTaskError('SysTask', 'failed', { id, error: message, abandon: !!opts?.abandon })
-  await db.update(schema.sysTask)
-    .set({ status: 'failed', errorMsg: message, updatedAt: now(), ...(opts?.abandon ? { retryCount: ABANDONED_RETRY_COUNT } : {}) })
-    .where(eq(schema.sysTask.id, id))
+  const changed = await transitionReservedTask(id, 'processing', {
+    status: 'failed', errorMsg: message, updatedAt: now(),
+    ...(opts?.abandon ? { retryCount: ABANDONED_RETRY_COUNT } : {}),
+  }, 'all')
+  if (!changed) return
   // 同步场景资产状态，避免场景永远卡在 processing
   const [row] = await db.select().from(schema.sysTask).where(eq(schema.sysTask.id, id))
   if (row?.sceneId) {
@@ -177,21 +184,45 @@ export async function failTask(id: number, message: string, opts?: { abandon?: b
   }
 }
 
-/**
- * 解析恢复任务的执行配置：优先匹配原任务厂商（轮询中的任务换厂商会解析失败），
- * 无匹配时回退当前启用的最高优先级配置；指定 userId 时只在归属用户的配置中选（重启恢复不跨用户）
- */
-export async function resolveResumeConfig(type: TaskType, provider: string | null, userId?: number | null): Promise<AIConfig | null> {
-  if (provider) {
-    const rows = (await db.select().from(schema.aiServiceConfigs)
-      .where(eq(schema.aiServiceConfigs.serviceType, type)))
-      .filter(r => r.isActive && r.provider === provider && (userId == null || r.userId === userId))
-      .sort((a, b) => (b.priority || 0) - (a.priority || 0))
-    const match = rows[0]
-    if (match) {
-      const models = match.model ? JSON.parse(match.model) : []
-      return { provider: match.provider || '', baseUrl: match.baseUrl, apiKey: match.apiKey, model: models[0] || '', models: models.filter((m: any) => typeof m === 'string' && m.trim()), configId: match.id, qpm: parseConfigQpm(match.settings) }
-    }
+/** 配置行转恢复执行视图；与 ai.ts 的运行配置保持相同工作室与温度语义。 */
+function toResumeConfig(row: typeof schema.aiServiceConfigs.$inferSelect): AIConfig {
+  let models: string[] = []
+  try {
+    const parsed = row.model ? JSON.parse(row.model) : []
+    if (Array.isArray(parsed)) models = parsed.filter((m: unknown): m is string => typeof m === 'string' && !!m.trim())
+  } catch { /* 坏配置模型列表按空处理 */ }
+  return {
+    provider: row.provider || '', baseUrl: row.baseUrl, apiKey: row.apiKey,
+    model: models[0] || '', models, configId: row.id, workspaceId: row.workspaceId,
+    temperature: parseConfigTemperature(row.settings), qpm: parseConfigQpm(row.settings),
   }
-  return getResumeConfig(type, userId)
+}
+
+/**
+ * 解析恢复任务的执行配置：优先按落库 configId 精确恢复，其次匹配原任务厂商，最后回退同工作室活跃配置。
+ * 恢复不过模型调用总开关、不校验实时成员关系，但任何路径都不能跨工作室选取配置。
+ */
+export async function resolveResumeConfig(
+  type: TaskType, provider: string | null, userId?: number | null, workspaceId?: number | null, configId?: number | null,
+): Promise<AIConfig | null> {
+  const scope = await resolveAiConfigResumeScope({ userId, workspaceId })
+  if (configId) {
+    const [locked] = await db.select().from(schema.aiServiceConfigs).where(and(
+      eq(schema.aiServiceConfigs.id, configId),
+      eq(schema.aiServiceConfigs.serviceType, type),
+      aiConfigScopeCondition(scope),
+    )).limit(1)
+    if (!locked?.isActive || (provider && locked.provider !== provider)) return null
+    return toResumeConfig(locked)
+  }
+  if (provider) {
+    const [match] = await db.select().from(schema.aiServiceConfigs).where(and(
+      eq(schema.aiServiceConfigs.serviceType, type),
+      eq(schema.aiServiceConfigs.isActive, true),
+      eq(schema.aiServiceConfigs.provider, provider),
+      aiConfigScopeCondition(scope),
+    )).orderBy(desc(schema.aiServiceConfigs.priority), desc(schema.aiServiceConfigs.id)).limit(1)
+    if (match) return toResumeConfig(match)
+  }
+  return getResumeConfig(type, userId, workspaceId)
 }

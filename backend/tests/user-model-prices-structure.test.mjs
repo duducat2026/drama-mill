@@ -48,11 +48,15 @@ test('cost-price-lookup: 用户价 → 目录价(即刊例价) → 历史 model_
   assert.match(svc, /userCache\.delete\(userId\)/)
 })
 
-test('cost.ts 记录链路：三处计价全部传 ctx.userId，旧缓存已抽离不残留', () => {
+test('cost.ts 记录链路：个人用用户价，团队用目录价，用量统一落工作室', () => {
   const cost = read('src/services/cost.ts')
   assert.match(cost, /import \{ lookupPrice, type PriceRow \} from '\.\/cost-price-lookup\.js'/)
-  const calls = cost.match(/lookupPrice\(provider, model, ctx\.userId\)/g) || []
-  assert.equal(calls.length, 3, '文本/图片/视频三处查价都应传 userId')
+  const calls = cost.match(/lookupPrice\(provider, model, scope\.priceUserId\)/g) || []
+  assert.equal(calls.length, 4, '文本/图片/视频/配音四处查价都应使用作用域价格身份')
+  const writes = cost.match(/workspaceId: scope\.workspaceId/g) || []
+  assert.equal(writes.length, 4, '四类用量都必须写入工作室归属')
+  assert.match(cost, /pricingUserId\(attribution, ctx\.userId\)/)
+  assert.doesNotMatch(cost, /lookupPrice\(provider, model, ctx\.userId\)/)
   // 价格缓存逻辑已迁出，cost.ts 不再直接接触 modelPrices / 本地缓存
   assert.doesNotMatch(cost, /schema\.modelPrices/)
   assert.doesNotMatch(cost, /priceCache/)

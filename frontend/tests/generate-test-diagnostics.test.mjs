@@ -1,5 +1,5 @@
-// 生成测试失败诊断 + API Key 明文查看 — 结构测试（源码断言，沿用现有约定）
-// 一次付费调用失败后，用户要能看到「为什么失败、改哪里、上游原话」，并能核对已保存的 Key
+// 生成测试失败诊断 + API Key 只写展示 — 结构测试（源码断言，沿用现有约定）
+// 一次付费调用失败后，用户要能看到「为什么失败、改哪里、上游原话」；密钥只展示服务端掩码
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -54,22 +54,26 @@ test('失败时可手动再测一次：测试任务后台永不自动重提', ()
   assert.match(settingsPage, /runGenerateTest\(c\)/)
 })
 
-test('API Key 支持点击明文查看，进入独立配置页时回到密文', () => {
-  assert.match(settingsPage, /import \{.*Eye, EyeOff, Copy.*\} from 'lucide-vue-next'/)
-  assert.match(settingsPage, /const apiKeyVisible = ref\(false\)/)
-  assert.match(settingsPage, /:type="apiKeyVisible \? 'text' : 'password'"/)
-  assert.match(settingsPage, /@click="apiKeyVisible = !apiKeyVisible"/)
-  // 明文态等宽字体，复制键只在已有值时出现
-  assert.match(settingsPage, /class="input affix-input mono"/)
-  assert.match(settingsPage, /v-if="cfgForm\.api_key" type="button" class="affix-btn" title="复制密钥"/)
-  // 两个入口都复位，避免上一次明文状态残留
-  assert.match(settingsPage, /async function loadCfgEditor\(\) \{[\s\S]*?apiKeyVisible\.value = false/)
+test('API Key 只写不读：列表与编辑页只展示服务端掩码', () => {
+  assert.doesNotMatch(settingsPage, /apiKeyVisible|EyeOff|title="复制密钥"|copyText\(cfgForm\.api_key/)
+  assert.match(settingsPage, /id="cfg-api-key"[\s\S]*?type="password"/)
+  assert.match(settingsPage, /cfgApiKeyMasked/)
+  assert.match(settingsPage, /API Key 只写不读/)
+  assert.match(settingsPage, /\{\{ c\.api_key_masked \}\}/)
+  assert.doesNotMatch(settingsPage, /maskKey\(c\.api_key\)/)
+  // 已保存配置的连通测试由服务端复用原密钥，前端只传 config_id。
+  assert.match(settingsPage, /config_id: cfgEditId\.value/)
   assert.match(settingsPage, /definePageMeta\(\{ key: route => route\.path \}\)/)
   assert.match(settingsPage, /if \(cfgPage\.value\) loadCfgEditor\(\)/)
-  // 列表行只给掩码尾号，完整值仍须进弹窗
-  assert.match(settingsPage, /\{\{ maskKey\(c\.api_key\) \}\}/)
-  assert.match(settingsCss, /\.input-affix \{/)
-  assert.match(settingsCss, /\.affix-btn \{/)
+  assert.match(settingsPage, /d\.config\?\.api_key_masked/)
+  assert.doesNotMatch(settingsPage, /d\.config\?\.api_key\)/)
+})
+
+test('member 只读元数据不展示 Base URL，也不提供管理操作', () => {
+  assert.match(settingsPage, /c\.can_manage === false/)
+  assert.match(settingsPage, /v-if="canManageCfg\(c\)" class="config-actions"/)
+  assert.match(settingsPage, /团队共享配置（管理员可见 Base URL）/)
+  assert.match(settingsPage, /共享只读/)
 })
 
 test('文本成功但正文为空：显式标注空正文并给出可读原因', () => {
@@ -84,8 +88,7 @@ test('文本成功但正文为空：显式标注空正文并给出可读原因',
   assert.match(settingsCss, /\.gen-test-note \{/)
 })
 
-test('API Key 相关文案不承诺错误的安全性', () => {
-  // 只说「其他用户看不到」，不写「永不泄露/绝对安全」这类做不到的保证
-  assert.match(settingsPage, /配置只归属本人，其他用户在列表里看不到这条/)
+test('API Key 文案明确只写不读，不承诺绝对安全', () => {
+  assert.match(settingsPage, /API Key 只写不读/)
   assert.doesNotMatch(settingsPage, /密钥绝不外泄|绝对安全/)
 })

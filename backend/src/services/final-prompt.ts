@@ -32,13 +32,14 @@ import { mastra } from '../mastra/index.js'
 import { buildAgentRequestContext } from '../agents/context.js'
 import { logTaskError, logTaskProgress } from '../utils/task-logger.js'
 
-type CharacterRow = typeof schema.characters.$inferSelect
-type SceneRow = typeof schema.scenes.$inferSelect
-type PropRow = typeof schema.props.$inferSelect
+// U2 三表 dramaId 放宽后，final-prompt 链仅限项目行使用（主体行走 /assets 端点），类型上强制非空
+type CharacterRow = typeof schema.characters.$inferSelect & { dramaId: number }
+type SceneRow = typeof schema.scenes.$inferSelect & { dramaId: number }
+type PropRow = typeof schema.props.$inferSelect & { dramaId: number }
 
 /** 顶栏选择的文本模型/配置覆盖（不传则跟随 Agent 与文本配置默认）；
- *  userId 把模型/配置解析限定在调用者自己的配置上：缺失时只能走 Agent 默认，绝不下探他人配置 */
-export interface PromptAgentOptions { model?: string; configId?: number; userId?: number }
+ *  userId 与 workspaceId 共同把模型/配置解析限定在调用者当前工作室，团队项目不会回退个人配置 */
+export interface PromptAgentOptions { model?: string; configId?: number; userId?: number; workspaceId?: number }
 
 /** 驱动 prompt_generator 完成一次创作会话 */
 async function runPromptAgent(episodeId: number, dramaId: number, message: string, opts?: PromptAgentOptions) {
@@ -50,6 +51,7 @@ async function runPromptAgent(episodeId: number, dramaId: number, message: strin
       episodeId,
       dramaId,
       userId: opts?.userId,
+      workspaceId: opts?.workspaceId,
       modelOverride: opts?.model || undefined,
       textConfigId: opts?.configId || undefined,
     }),

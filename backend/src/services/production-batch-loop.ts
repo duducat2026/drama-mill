@@ -22,6 +22,7 @@ const SPLIT_ONLY_RETRYABLE_STATUSES: BatchItemStatus[] = ['pending', 'splitting'
 
 // ─── 进程内状态 ───
 const activeLoops = new Set<number>()
+const loopOperators = new Map<number, number>()
 const stopFlags = new Map<number, 'paused' | 'cancelled'>()
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -97,22 +98,22 @@ async function ensureNovelSplit(
   }
 }
 
-async function waitDramaProduction(dramaId: number, batchId: number) {
+async function waitDramaProduction(dramaId: number, batchId: number, userId: number) {
   const deadline = Date.now() + PRODUCE_TIMEOUT_MS
-  const res = startProduction(dramaId)
+  const res = startProduction(dramaId, undefined, userId)
   if (!res.started && !res.already_running) throw new Error('生产启动失败')
   while (true) {
     const stop = checkStop(batchId)
     if (stop) throw new Error(`__STOP__${stop}`)
     const run = getProductionRun(dramaId)
     if (!run) {
-      startProduction(dramaId)
+      startProduction(dramaId, undefined, userId)
     } else if (run.status === 'done') {
       return
     } else if (run.status === 'error') {
       throw new Error(run.error || '生产失败')
     } else if (run.status === 'paused') {
-      await resumeProduction(dramaId)
+      await resumeProduction(dramaId, userId)
     }
     if (Date.now() > deadline) throw new Error('生产超时（24 小时）')
     await sleep(10_000)
@@ -136,7 +137,7 @@ async function processItem(
       return
     }
     await setItemStatus(item.id, 'producing')
-    await waitDramaProduction(item.dramaId, batch.id)
+    await waitDramaProduction(item.dramaId, batch.id, batch.userId)
     await setItemStatus(item.id, 'done')
     logTaskSuccess('ProductionBatch', 'item', { batchId: batch.id, itemId: item.id, dramaId: item.dramaId })
   } catch (err: any) {
@@ -155,6 +156,7 @@ async function batchLoop(batchId: number) {
   if (activeLoops.has(batchId)) return
   activeLoops.add(batchId)
   stopFlags.delete(batchId)
+  const operatorUserId = loopOperators.get(batchId)
   logTaskStart('ProductionBatch', 'loop', { batchId, concurrency: BATCH_DRAMA_CONCURRENCY })
   try {
     while (true) {
@@ -210,7 +212,7 @@ async function batchLoop(batchId: number) {
               id: batchId,
               mode: (batch.mode as BatchMode) || 'full',
               targetChars: batch.targetChars,
-              userId: batch.userId,
+              userId: operatorUserId ?? batch.userId,
               splitPrompt: batch.splitPrompt,
               splitMode: batch.splitMode,
               paragraphsPerEpisode: batch.paragraphsPerEpisode,
@@ -245,6 +247,7 @@ async function batchLoop(batchId: number) {
     }
   } finally {
     activeLoops.delete(batchId)
+    loopOperators.delete(batchId)
     stopFlags.delete(batchId)
   }
 }
@@ -264,6 +267,11 @@ async function pauseProducingItems(batchId: number) {
 export function isLoopActive(batchId: number): boolean { return activeLoops.has(batchId) }
 export { isLoopActive as isBatchLoopActive }
 export function clearStop(batchId: number) { stopFlags.delete(batchId) }
-export function startLoop(batchId: number) { clearStop(batchId); void batchLoop(batchId) }
+export function startLoop(batchId: number, operatorUserId?: number) {
+  clearStop(batchId)
+  loopOperators.delete(batchId)
+  if (operatorUserId) loopOperators.set(batchId, operatorUserId)
+  void batchLoop(batchId)
+}
 export function setStop(batchId: number, reason: 'paused' | 'cancelled') { stopFlags.set(batchId, reason); void pauseProducingItems(batchId) }
 export { setBatchStatus, getBatchRow }

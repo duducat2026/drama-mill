@@ -73,7 +73,7 @@ function logAgentStep(target: ExtractTarget, episodeId: number, step: any) {
 /** 发起 extractor Agent 调用并挂好成败回调（fire-and-forget，立即返回） */
 function runExtractionAsync(
   episodeId: number, dramaId: number, target: ExtractTarget,
-  opts: { model?: string; configId?: number; userId?: number },
+  opts: { model?: string; configId?: number; userId?: number; workspaceId?: number },
   task: ExtractTask,
   message: string,
 ) {
@@ -91,6 +91,7 @@ function runExtractionAsync(
           modelOverride: opts.model || undefined,
           textConfigId: opts.configId || undefined,
           userId: opts.userId || undefined,
+          workspaceId: opts.workspaceId || undefined,
         }),
         onStepFinish: (step: any) => logAgentStep(target, episodeId, step),
       },
@@ -103,9 +104,9 @@ function runExtractionAsync(
       task.finished_at = new Date().toISOString()
       task.error = undefined
       // 成本采集：按实际解析到的文本配置记账
-      const meta = await resolveTextConfigMeta(opts.userId, opts.configId)
+      const meta = await resolveTextConfigMeta(opts.userId, opts.configId, opts.workspaceId)
       await recordTextUsageFromResult(result, meta, {
-        userId: opts.userId, dramaId, episodeId, configId: meta?.configId, detail: `extract_${target}`,
+        userId: opts.userId, workspaceId: opts.workspaceId, dramaId, episodeId, configId: meta?.configId, detail: `extract_${target}`,
       })
       logTaskSuccess('Extract', target, {
         episodeId,
@@ -123,7 +124,7 @@ function runExtractionAsync(
 }
 
 /** 启动异步提取任务（立即返回）；同集同类型已在运行时返回 false；可指定文本模型覆盖 */
-export function startExtraction(episodeId: number, dramaId: number, target: ExtractTarget, opts: { model?: string; configId?: number; userId?: number } = {}): boolean {
+export function startExtraction(episodeId: number, dramaId: number, target: ExtractTarget, opts: { model?: string; configId?: number; userId?: number; workspaceId?: number } = {}): boolean {
   const key = taskKey(episodeId, target)
   if (tasks.get(key)?.status === 'running') return false
 
@@ -135,7 +136,7 @@ export function startExtraction(episodeId: number, dramaId: number, target: Extr
 
 /** 重试失败的提取任务：把上次失败原因喂回给 Agent 指导优化
  *  运行中返回 false；无失败记录返回 false */
-export function retryExtraction(episodeId: number, dramaId: number, target: ExtractTarget, opts: { model?: string; configId?: number; userId?: number } = {}): boolean {
+export function retryExtraction(episodeId: number, dramaId: number, target: ExtractTarget, opts: { model?: string; configId?: number; userId?: number; workspaceId?: number } = {}): boolean {
   const key = taskKey(episodeId, target)
   const existing = tasks.get(key)
   if (existing?.status === 'running') return false

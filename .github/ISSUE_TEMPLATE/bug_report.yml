@@ -1,0 +1,92 @@
+name: 问题报告
+description: 报告可复现的缺陷或部署故障
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿粘贴真实 API Key、JWT、数据库口令、用户素材或未脱敏日志。
+        安全漏洞请按 SECURITY.md 私密报告，不要使用本模板。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题摘要
+      description: 用一句话说明实际发生了什么。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 Commit
+      placeholder: v1.0.0 或 commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - Docker Compose
+        - 裸机 PM2
+        - 本地开发
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息
+      description: OS、Node/npm、Docker/Compose、MySQL、Nginx 和浏览器版本。
+      placeholder: |
+        OS:
+        Node/npm:
+        Docker/Compose:
+        MySQL:
+        Nginx:
+        Browser:
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 提供最小、清晰、可重复的步骤。
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 可附已脱敏的错误信息、响应或截图。
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: 相关配置
+      description: 只写变量名和非敏感值；U7/U8 开关、存储路径、代理配置等。
+  - type: textarea
+    id: logs
+    attributes:
+      label: 已脱敏日志
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 Issue，未发现相同问题。
+          required: true
+        - label: 我已移除凭据、令牌、用户数据和敏感路径。
+          required: true
+        - label: 我可以提供进一步复现信息。

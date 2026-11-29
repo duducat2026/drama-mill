@@ -124,9 +124,10 @@ async function warmupPreStoryboard(list: EpisodeRow[], dramaId: number, run: Pro
 
 export async function runLoop(dramaId: number, run: ProductionRun, fromEpisodeNumber?: number) {
   logTaskStart('Production', 'run', { dramaId, fromEpisodeNumber, preStoryboardConcurrency: PROD_PRE_STORYBOARD_CONCURRENCY, preVideoConcurrency: PROD_PRE_VIDEO_CONCURRENCY, videoConcurrency: PROD_EPISODE_CONCURRENCY })
-  // 项目归属用户：文本链路配置/成本/耗时全部按该用户维度（重启续跑也不跨用户）
+  // 操作者随 run 固定：异步任务、文本用量与成本均记录实际启动/续跑人；旧调用缺省时回退项目创建者。
   const [drama] = await db.select().from(schema.dramas).where(eq(schema.dramas.id, dramaId))
-  const userId = drama?.userId ?? undefined
+  const userId = run.user_id ?? drama?.userId ?? undefined
+  run.workspace_id = drama?.workspaceId ?? null
   try {
     let list = await getDramaEpisodes(dramaId)
     if (fromEpisodeNumber) list = list.filter(e => e.episodeNumber >= fromEpisodeNumber)
@@ -204,11 +205,13 @@ export async function runLoop(dramaId: number, run: ProductionRun, fromEpisodeNu
 // ─── 对外控制接口（经 production.ts 门面透出，外部 import 路径不变） ───
 
 /** 启动自动生产（缺省从第一个未完成集开始） */
-export function startProduction(dramaId: number, fromEpisodeNumber?: number) {
+export function startProduction(dramaId: number, fromEpisodeNumber?: number, userId?: number) {
   const existing = getActiveRun(dramaId)
   if (existing?.status === 'running') return { started: false, already_running: true }
   const run: ProductionRun = {
     status: 'running',
+    user_id: userId ?? null,
+    workspace_id: null,
     current_episode_id: null,
     current_episode_number: null,
     current_step: null,
@@ -234,14 +237,14 @@ export function pauseProduction(dramaId: number) {
  * - error：上次失败（如单个资产图失败）直接重试，不必整项目重来
  * - run 丢失（进程重启）：DB 状态为 producing/failed 时也可续跑；从未生产过的项目请走 start
  */
-export async function resumeProduction(dramaId: number) {
+export async function resumeProduction(dramaId: number, userId?: number) {
   const run = getActiveRun(dramaId)
   if (run?.status === 'running' || run?.status === 'done') return false
   if (!run) {
     const [drama] = await db.select().from(schema.dramas).where(eq(schema.dramas.id, dramaId))
     if (!drama || drama.deletedAt || !['producing', 'failed'].includes(drama.status || '')) return false
   }
-  return startProduction(dramaId).started
+  return startProduction(dramaId, undefined, userId).started
 }
 
 export function getProductionRun(dramaId: number): ProductionRun | null {

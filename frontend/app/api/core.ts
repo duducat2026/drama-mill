@@ -17,8 +17,45 @@
  */
 
 // useApi 核心：请求底层 + 鉴权 + 列表缓存 + 管理端 query，经门面 ~/composables/useApi 汇总导出
+import { rememberMediaUrls } from '~/utils/media-url'
 export const BASE = '/api/v1'
 const TOKEN_KEY = 'drama_mill_token'
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  details?: unknown
+
+  constructor(message: string, status: number, code?: string, details?: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
+
+function responseError(json: any, status: number): ApiError {
+  const error = json?.error
+  return new ApiError(
+    error?.message || json?.message || `${status}`,
+    status,
+    error?.code || json?.error_code,
+    error?.details ?? json?.details,
+  )
+}
+
+/** 登录密码、工作室高风险操作与邀请请求体不进入浏览器日志；其余接口保持原有可观测性。 */
+function requestLogBody(path: string, body: any): string | undefined {
+  if (path.startsWith('/playground') || path.startsWith('/open-api') || path.startsWith('/workspaces/invites')) return undefined
+  if (path === '/auth/login' || path === '/auth/change-password' || path === '/workspaces/current' || path === '/workspaces/transfer-owner') return undefined
+  try { return body ? JSON.stringify(body) : undefined } catch { return undefined }
+}
+
+/** 邀请 token 只出现在 URL path，日志统一替换为占位符，实际请求仍使用原始路径。 */
+function requestLogPath(path: string): string {
+  return path.replace(/(\/workspaces\/invites\/)[^/]+(\/(?:preview|accept))/, '$1[redacted]$2')
+}
 
 /** 统一注入 Authorization；未登录/凭证失效时跳转登录页（登录接口自身除外） */
 export function authHeaders(): Record<string, string> {
@@ -30,7 +67,8 @@ export function redirectToLogin(path: string) {
   if (path.startsWith('/auth/')) return
   try { localStorage.removeItem(TOKEN_KEY) } catch {}
   if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-    window.location.href = '/login'
+    const redirect = `${window.location.pathname}${window.location.search}`
+    window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`
   }
 }
 
@@ -47,25 +85,27 @@ async function req<T = any>(method: string, path: string, body?: any): Promise<T
   if (body) opts.body = JSON.stringify(body)
 
   const start = performance.now()
-  console.log(`%c[API] %c${method} %c${path}`, 'color:#888', 'color:#4fc3f7;font-weight:bold', 'color:#ccc', body || '')
+  const logPath = requestLogPath(path)
+  console.log(`%c[API] %c${method} %c${logPath}`, 'color:#888', 'color:#4fc3f7;font-weight:bold', 'color:#ccc', requestLogBody(path, body) || '')
 
   try {
     const resp = await fetch(`${BASE}${path}`, opts)
     const json = await parseBody(resp)
     const ms = Math.round(performance.now() - start)
 
-    if (!resp.ok || (json.code && json.code >= 400)) {
-      console.log(`%c[API] %c${method} ${path} %c${resp.status} %c${ms}ms`, 'color:#888', 'color:#ef5350', 'color:#ef5350;font-weight:bold', 'color:#888', json.message || '')
+    if (!resp.ok || (json?.code && json.code >= 400)) {
+      console.log(`%c[API] %c${method} ${logPath} %c${resp.status} %c${ms}ms`, 'color:#888', 'color:#ef5350', 'color:#ef5350;font-weight:bold', 'color:#888', json?.error?.message || json?.message || '')
       if (resp.status === 401) redirectToLogin(path)
-      throw new Error(json.message || `${resp.status}`)
+      throw responseError(json, resp.status)
     }
 
-    console.log(`%c[API] %c${method} ${path} %c${resp.status} %c${ms}ms`, 'color:#888', 'color:#66bb6a', 'color:#66bb6a;font-weight:bold', 'color:#888')
+    console.log(`%c[API] %c${method} ${logPath} %c${resp.status} %c${ms}ms`, 'color:#888', 'color:#66bb6a', 'color:#66bb6a;font-weight:bold', 'color:#888')
+    rememberMediaUrls(json?.media_urls)
     return json.data ?? json
   } catch (err: any) {
     if (!err.message?.match(/^\d{3}$/)) {
       const ms = Math.round(performance.now() - start)
-      console.log(`%c[API] %c${method} ${path} %cERROR %c${ms}ms`, 'color:#888', 'color:#ef5350', 'color:#ef5350;font-weight:bold', 'color:#888', err.message)
+      console.log(`%c[API] %c${method} ${logPath} %cERROR %c${ms}ms`, 'color:#888', 'color:#ef5350', 'color:#ef5350;font-weight:bold', 'color:#888', err.message)
     }
     throw err
   }
@@ -75,7 +115,7 @@ export const api = {
   get: <T = any>(p: string) => req<T>('GET', p),
   post: <T = any>(p: string, b?: any) => req<T>('POST', p, b),
   put: <T = any>(p: string, b?: any) => req<T>('PUT', p, b),
-  del: <T = any>(p: string) => req<T>('DELETE', p),
+  del: <T = any>(p: string, b?: any) => req<T>('DELETE', p, b),
 }
 
 export async function uploadReq<T = any>(path: string, file: File): Promise<T> {
@@ -84,11 +124,12 @@ export async function uploadReq<T = any>(path: string, file: File): Promise<T> {
   console.log(`%c[API] %cPOST %c${path} %c${file.name}`, 'color:#888', 'color:#4fc3f7;font-weight:bold', 'color:#ccc', 'color:#888')
   const resp = await fetch(`${BASE}${path}`, { method: 'POST', body: fd, headers: authHeaders() })
   const json = await parseBody(resp)
-  if (!resp.ok || (json.code && json.code >= 400)) {
+  if (!resp.ok || (json?.code && json.code >= 400)) {
     console.log(`%c[API] %cPOST ${path} %c${resp.status}`, 'color:#888', 'color:#ef5350', 'color:#ef5350;font-weight:bold')
     if (resp.status === 401) redirectToLogin(path)
-    throw new Error(json.message || `${resp.status}`)
+    throw responseError(json, resp.status)
   }
+  rememberMediaUrls(json?.media_urls)
   return json.data ?? json
 }
 

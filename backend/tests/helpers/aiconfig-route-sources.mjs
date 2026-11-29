@@ -1,9 +1,9 @@
 /*
- * 结构测试辅助：拼接 aiConfigs.ts + ai-config-probe.ts 为一份源码。
+ * 结构测试辅助：拼接 AI 配置 CRUD、探测与生成测试路由为一份源码。
  */
 import { readFileSync } from 'node:fs'
 
-const PARTS = ['ai-config-probe.ts', 'aiConfigs.ts']
+const PARTS = ['ai-config-probe.ts', 'aiConfigs.ts', 'ai-config-access.ts', 'ai-config-tests.ts']
 
 /** @param backendRoot 测试文件上的 new URL('..', import.meta.url) */
 export function readAiConfigRouteSources(backendRoot) {

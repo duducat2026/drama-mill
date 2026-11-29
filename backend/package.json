@@ -5,18 +5,34 @@
   "type": "module",
   "main": "src/index.ts",
   "author": "Drama Mill",
-  "license": "AGPL-3.0-only",
-  "repository": { "type": "git", "url": "git+https://github.com/duducat2026/drama-mill.git" },
-  "keywords": ["drama-mill", "ai", "short-drama", "hono", "mastra", "drizzle"],
+  "license": "AGPL-3.0-or-later",
+  "engines": { "node": ">=22.13.0", "npm": ">=10" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duducat2026/drama-mill.git"
+  },
+  "keywords": [
+    "drama-mill",
+    "ai",
+    "short-drama",
+    "hono",
+    "mastra",
+    "drizzle"
+  ],
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/bootstrap.ts",
+    "start": "tsx src/bootstrap.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "typecheck:scripts": "tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --esModuleInterop --strict --skipLibCheck --types node scripts/backup-files.ts scripts/backup.ts scripts/check-database.ts scripts/mysql-cli.ts scripts/reset-admin-password.ts scripts/restore.ts",
     "test": "node --import tsx --test 'tests/*.test.mjs'",
     "lint:lines": "tsx scripts/check-file-lines.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
+    "db:check": "tsx scripts/check-database.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "reset-admin-password": "tsx scripts/reset-admin-password.ts",
     "backfill-artwork": "tsx scripts/backfill-artwork.ts",
     "dedupe-image-tasks": "tsx scripts/dedupe-active-image-tasks.ts"
   },
@@ -25,6 +41,7 @@
     "@ai-sdk/openai": "^3.0.48",
     "@hono/node-server": "^1.19.13",
     "@mastra/core": "^1.17.0",
+    "archiver": "^7.0.1",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
@@ -37,19 +54,23 @@
     "mysql2": "^3.22.5",
     "pino": "^10.3.1",
     "sharp": "^0.35.5",
+    "tsx": "^4.21.0",
     "uuid": "^13.0.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@types/archiver": "^6.0.4",
     "@types/fluent-ffmpeg": "^2.1.28",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.5.0",
     "@types/uuid": "^10.0.0",
     "drizzle-kit": "^0.31.10",
-    "tsx": "^4.21.0",
     "typescript": "^6.0.2"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["ffmpeg-static", "ffprobe-static"]
+    "onlyBuiltDependencies": [
+      "ffmpeg-static",
+      "ffprobe-static"
+    ]
   }
 }

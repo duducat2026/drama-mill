@@ -2,7 +2,7 @@
  * Drama Mill — episode 工作台逻辑模块（自 views/drama/episode.vue 机械拆分，逻辑逐字保留）
  * AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com>
  */
-import { Users, Video, FileText, FolderKanban, Clapperboard, Download } from 'lucide-vue-next'
+import { useEpisodePipelineDefinitions } from './useEpisodePipelineDefinitions'
 
 export function useEpisodePipelineNav(wb: any) {
   const prodTab = wb.prodTab
@@ -20,18 +20,19 @@ export function useEpisodePipelineNav(wb: any) {
   const propItems = wb.propItems
   const chars = wb.chars
   const mergeUrl = wb.mergeUrl
+  const { t } = useI18n()
 
 const prodTabIdx = computed({
   get: () => prodTabDefs.value.findIndex(t => t.id === prodTab.value),
   set: (v) => { prodTab.value = prodTabDefs.value[v]?.id || 'assets' },
 })
 const productionBlockMessage = computed(() => {
-  if (!scriptContent.value) return '请先完成剧本编写'
+  if (!scriptContent.value) return t('nav.needScript')
   return ''
 })
 const productionBlockActionLabel = computed(() => {
-  if (!scriptContent.value) return '前往剧本'
-  return '返回处理'
+  if (!scriptContent.value) return t('nav.goScript')
+  return t('nav.backProcess')
 })
 function goProductionBlockTarget() {
   if (!scriptContent.value) {
@@ -55,16 +56,14 @@ function goNextProd() {
   if (prodTabIdx.value < prodTabDefs.value.length - 1) {
     prodTabIdx.value++
   } else {
-    panel.value = 'export'
+    panel.value = 'overseas'
   }
 }
 
-// Script step navigation
-const stepLabels = ['原始内容', 'AI 改写']
-const prevStepLabel = computed(() => scriptStep.value > 0 ? stepLabels[scriptStep.value - 1] : '')
+const prevStepLabel = computed(() => scriptStep.value > 0 ? stepLabels.value[scriptStep.value - 1] : '')
 const nextStepLabel = computed(() => {
-  if (scriptStep.value === 1) return '资产'
-  return stepLabels[scriptStep.value + 1] || ''
+  if (scriptStep.value === 1) return t('nav.assets')
+  return stepLabels.value[scriptStep.value + 1] || ''
 })
 const canGoNext = computed(() => {
   if (scriptStep.value === 0) return !!localRaw.value.trim()
@@ -95,52 +94,13 @@ const pendingSceneImageCount = computed(() => Math.max(scenes.value.length - sce
 const pendingAssetImageCount = computed(() => pendingCharacterImageCount.value + pendingSceneImageCount.value)
 const assetTotalCount = computed(() => visualCharTotal.value + scenes.value.length + propItems.value.length)
 const assetReadyCount = computed(() => charImgCount.value + sceneImgCount.value + propImgCount.value)
-
-const prodTabDefs = computed(() => [
-  { id: 'assets', label: '资产', icon: FolderKanban, badge: assetTotalCount.value ? `${assetReadyCount.value}/${assetTotalCount.value}` : '' },
-  { id: 'storyboard', label: '分镜拆分', icon: Clapperboard, badge: sbs.value.length ? `${sbs.value.length}` : '' },
-  { id: 'videos', label: '视频生成', icon: Video, badge: shotVidCount.value ? `${shotVidCount.value}/${sbs.value.length}` : '' },
-])
-
-const mainStageDefs = [
-  { id: 'script', label: '剧本', desc: '内容改写与整理', icon: FileText },
-  { id: 'assets', label: '资产', desc: '角色 / 场景 / 道具', icon: FolderKanban },
-  { id: 'storyboard', label: '分镜', desc: '分镜拆分与提示词', icon: Clapperboard },
-  { id: 'videos', label: '视频', desc: '视频任务与生成', icon: Video },
-  { id: 'export', label: '导出', desc: '拼接与成片输出', icon: Download },
-]
-
-const sidebarSections = computed(() => ([
-  {
-    id: 'script',
-    label: '剧本',
-    items: [
-      { key: 'script:raw', label: '原始内容', desc: '', icon: FileText },
-      { key: 'script:rewrite', label: 'AI 改写', desc: '', icon: FileText },
-    ],
-  },
-  {
-    id: 'production',
-    label: '制作',
-    items: [
-      { key: 'prod:assets', label: '资产', desc: '', icon: Users },
-      { key: 'prod:storyboard', label: '分镜拆分', desc: '', icon: Clapperboard },
-      { key: 'prod:videos', label: '视频生成', desc: '', icon: Video },
-    ],
-  },
-  {
-    id: 'export',
-    label: '导出',
-    items: [
-      { key: 'export:merge', label: '拼接导出', desc: '', icon: Download },
-    ],
-  },
-]))
+const { prodTabDefs, stepLabels, mainStageDefs, sidebarSections } = useEpisodePipelineDefinitions({ sbs, assetTotalCount, assetReadyCount, shotVidCount })
 
 // 大环节状态:pending(未开始)/ active(进行中)/ done(已完成)/ none(不显示状态,导出用)
 // 进行中 = 环节内有任意进度但未全部完成,或当前正处于该环节
 function sectionState(sectionId) {
   if (sectionId === 'export') return 'none'
+  if (sectionId === 'overseas') return panel.value === 'overseas' ? 'active' : 'pending'
   const done = sectionId === 'script'
     ? mainStageDone('script')
     : mainStageDone('assets') && mainStageDone('storyboard') && mainStageDone('videos')
@@ -157,6 +117,7 @@ function sectionState(sectionId) {
 
 const activeMainStage = computed(() => {
   if (panel.value === 'export') return 'export'
+  if (panel.value === 'overseas') return 'overseas'
   if (panel.value === 'production') {
     if (prodTab.value === 'assets') return 'assets'
     if (prodTab.value === 'storyboard') return 'storyboard'
@@ -172,6 +133,7 @@ function mainStageDone(stageId) {
     return !!sbs.value.length && shotVidCount.value === sbs.value.length
   }
   if (stageId === 'storyboard') return !!sbs.value.length
+  if (stageId === 'overseas') return false
   if (stageId === 'export') return !!mergeUrl.value
   return false
 }
@@ -197,6 +159,10 @@ function goMainStage(stageId) {
     prodTab.value = 'storyboard'
     return
   }
+  if (stageId === 'overseas') {
+    panel.value = 'overseas'
+    return
+  }
   panel.value = 'export'
 }
 
@@ -206,6 +172,7 @@ const activeSubStepKey = computed(() => {
     return 'script:rewrite'
   }
   if (panel.value === 'production') return `prod:${prodTab.value}`
+  if (panel.value === 'overseas') return 'overseas:desk'
   return 'export:merge'
 })
 
@@ -217,8 +184,8 @@ const sidebarJumpSteps = computed(() => {
 const bubbleSteps = computed(() => {
   if (panel.value === 'script') {
     return [
-      { key: 'script:raw', label: '原始内容' },
-      { key: 'script:rewrite', label: 'AI 改写' },
+      { key: 'script:raw', label: stepLabels.value[0] },
+      { key: 'script:rewrite', label: stepLabels.value[1] },
     ]
   }
   if (panel.value === 'production') {
@@ -253,6 +220,10 @@ function goSubStep(key) {
     prodTab.value = key.replace('prod:', '')
     return
   }
+  if (key.startsWith('overseas:')) {
+    panel.value = 'overseas'
+    return
+  }
   panel.value = 'export'
 }
 
@@ -262,14 +233,15 @@ const pipelineProgress = computed(() =>
 )
 
 const currentStageLabel = computed(() => {
-  if (panel.value === 'script') return `剧本阶段 · ${stepLabels[scriptStep.value]}`
-  if (panel.value === 'production') return `制作阶段 · ${prodTabDefs.value[prodTabIdx.value]?.label || '制作'}`
-  return mergeUrl.value ? '导出阶段 · 成片已生成' : '导出阶段 · 等待拼接'
+  if (panel.value === 'script') return `${t('nav.scriptStage')} · ${stepLabels.value[scriptStep.value]}`
+  if (panel.value === 'production') return `${t('nav.productionStage')} · ${prodTabDefs.value[prodTabIdx.value]?.label || t('nav.production')}`
+  if (panel.value === 'overseas') return `${t('nav.overseasStage')} · ${t('nav.overseasDesk')}`
+  return mergeUrl.value ? `${t('nav.exportStage')} · ${t('nav.mergedReady')}` : `${t('nav.exportStage')} · ${t('nav.waitingMerge')}`
 })
 
 const currentMainStageLabel = computed(() => {
-  const current = mainStageDefs.find(stage => stage.id === activeMainStage.value)
-  return current?.label || '工作台'
+  const current = mainStageDefs.value.find(stage => stage.id === activeMainStage.value)
+  return current?.label || t('nav.workbench')
 })
 
 const currentSubStageLabel = computed(() => currentStageLabel.value)

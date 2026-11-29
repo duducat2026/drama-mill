@@ -14,6 +14,9 @@
         </div>
         <div v-else class="export-split">
           <div class="export-main">
+            <!-- U4：镜头序列级工程单，与下方既有拼接/混音入口并存 -->
+            <EditProjectPanel v-if="epId" :ep-id="epId" />
+
             <!-- 上方:成片列表 -->
             <div class="export-section">
               <div class="export-section-head">
@@ -76,6 +79,45 @@
                 </div>
               </div>
               <div v-else class="export-merge-empty">暂无成片，在下方勾选镜头后点击「拼接所选」</div>
+            </div>
+
+            <!-- U3 混音后处理选项：配音替换/字幕烧录/背景音乐 -->
+            <div class="export-section">
+              <div class="export-section-head">
+                <span class="export-section-title">声音与字幕</span>
+                <span class="dim" style="font-size:11px">拼接完成后追加处理，不改变上方基础拼接产物</span>
+              </div>
+              <div class="export-effects-row">
+                <label class="export-effect-opt">
+                  <input type="checkbox" v-model="mergeEffects.dubEnabled" />
+                  使用配音替换原声
+                  <LanguageSelect v-if="mergeEffects.dubEnabled" v-model="mergeEffects.dubLang" />
+                </label>
+                <span class="export-effect-sep">|</span>
+                <label class="export-effect-opt">
+                  字幕：
+                  <select v-model="mergeEffects.subtitleMode" class="export-effect-select">
+                    <option value="none">不嵌入</option>
+                    <option value="hard">硬字幕（烧入画面）</option>
+                    <option value="soft">软字幕（独立轨可开关）</option>
+                  </select>
+                  <LanguageSelect v-if="mergeEffects.subtitleMode !== 'none'" v-model="mergeEffects.subtitleLang" />
+                </label>
+                <span class="export-effect-sep">|</span>
+                <label class="export-effect-opt">
+                  背景音乐路径：
+                  <input
+                    v-model="mergeEffects.bgmPath"
+                    type="text"
+                    placeholder="static/audio/...（素材库相对路径，可留空）"
+                    class="export-effect-input"
+                  />
+                  <span class="dim" style="font-size:11px">音量 {{ Math.round(mergeEffects.bgmVolume * 100) }}%</span>
+                  <input type="range" min="0" max="1" step="0.05" v-model.number="mergeEffects.bgmVolume" />
+                </label>
+              </div>
+              <!-- U3 配音面板：整集配音/单镜重配/SRT 导出（配音行也是上方后处理的数据源） -->
+              <DubPanel v-if="epId" :ep-id="epId" />
             </div>
 
             <!-- 下方:镜头素材(可勾选) -->
@@ -141,15 +183,43 @@
 
 <script setup>
 import { EPISODE_WB } from '~/composables/episode/workbench-context'
+import DubPanel from '~/components/episode/DubPanel.vue'
+import EditProjectPanel from '~/components/episode/EditProjectPanel.vue'
 
 const wb = inject(EPISODE_WB)
 const {
-  panel, sbs, exportMerges, loadExportMerges, activeMerge, formatHistoryTime,
+  panel, sbs, epId, exportMerges, loadExportMerges, activeMerge, formatHistoryTime,
   formatSize, mergeFileName, askDeleteMerge, shotVidCount,
   exportSelectedReadyIds, exportReadyIds, toggleSelectAllExport, doMerge,
-  isExportSelected, hasVid, toggleExportSelect, getVideoUrl,
+  isExportSelected, hasVid, toggleExportSelect, getVideoUrl, mergeEffects,
 } = wb
 </script>
 
 <style scoped src="~/assets/styles/episode/episode.base.css"></style>
 <style scoped src="~/assets/styles/episode/export.css"></style>
+<style scoped>
+.export-effects-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.export-effect-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.export-effect-sep { color: var(--border, #333); }
+.export-effect-select,
+.export-effect-input {
+  background: var(--bg-input, #141414);
+  color: var(--text, #eee);
+  border: 1px solid var(--border, #333);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.export-effect-input { width: 260px; }
+</style>

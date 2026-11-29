@@ -21,30 +21,31 @@
     <div class="login-card">
       <div class="login-brand">
         <div class="login-mark">
-          <img v-if="showBrandImage" :src="brandLogo" alt="短剧工坊" class="login-logo" @error="showBrandImage = false" />
+          <img v-if="showBrandImage" :src="brandLogo" :alt="t('login.title')" class="login-logo" @error="showBrandImage = false" />
           <span v-else>剧</span>
         </div>
         <div>
-          <div class="login-title">短剧工坊</div>
-          <div class="login-sub">AI 短剧自动化生产平台</div>
+          <div class="login-title">{{ t('login.title') }}</div>
+          <div class="login-sub">{{ t('login.subtitle') }}</div>
         </div>
+        <CommonLocaleSwitcher class="login-locale" />
       </div>
 
       <form class="login-form" @submit.prevent="submit">
-        <label class="login-label">用户名</label>
-        <input v-model="username" class="input" type="text" placeholder="请输入用户名" autocomplete="username" required />
-        <label class="login-label">密码</label>
+        <label class="login-label">{{ t('login.username') }}</label>
+        <input v-model="username" class="input" type="text" :placeholder="t('login.usernamePlaceholder')" autocomplete="username" required />
+        <label class="login-label">{{ t('login.password') }}</label>
         <div class="login-pwd">
           <input
             v-model="password"
             class="input"
             :type="showPassword ? 'text' : 'password'"
-            placeholder="请输入密码" autocomplete="current-password" required
+            :placeholder="t('login.passwordPlaceholder')" autocomplete="current-password" required
           />
           <button
             type="button" class="login-pwd-toggle"
-            :title="showPassword ? '隐藏密码' : '显示密码'"
-            :aria-label="showPassword ? '隐藏密码' : '显示密码'" @click="showPassword = !showPassword"
+            :title="showPassword ? t('login.hidePassword') : t('login.showPassword')"
+            :aria-label="showPassword ? t('login.hidePassword') : t('login.showPassword')" @click="showPassword = !showPassword"
           >
             <EyeOff v-if="showPassword" :size="15" />
             <Eye v-else :size="15" />
@@ -52,7 +53,7 @@
         </div>
         <div v-if="error" class="login-error">{{ error }}</div>
         <button class="btn btn-primary login-btn" type="submit" :disabled="loading">
-          {{ loading ? '登录中…' : '登 录' }}
+          {{ loading ? t('login.loading') : t('login.submit') }}
         </button>
       </form>
     </div>
@@ -66,6 +67,8 @@ import { Eye, EyeOff } from 'lucide-vue-next'
 definePageMeta({ layout: false })
 
 const showBrandImage = ref(true)
+const { t } = useI18n()
+const route = useRoute()
 const { login, isLoggedIn, user, fetchMe } = useAuth()
 const username = ref('')
 const password = ref('')
@@ -74,11 +77,18 @@ const showPassword = ref(false)
 const error = ref('')
 const loading = ref(false)
 
+// 仅接受站内相对路径，拒绝 //evil.example 与登录页自跳转，避免开放重定向。
+function landingPath(me) {
+  const target = route.query.redirect
+  if (typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/login')) return target
+  return me?.role === 'admin' ? '/admin/panel' : '/'
+}
+
 // 已登录直接进对应工作区：管理员进管理后台，普通用户回短剧工坊
 onMounted(async () => {
   if (!isLoggedIn.value) return
   const me = user.value || await fetchMe()
-  navigateTo(me?.role === 'admin' ? '/admin/panel' : '/')
+  navigateTo(landingPath(me))
 })
 
 async function submit() {
@@ -87,9 +97,9 @@ async function submit() {
   error.value = ''
   try {
     const me = await login(username.value.trim(), password.value)
-    navigateTo(me?.role === 'admin' ? '/admin/panel' : '/')
+    navigateTo(landingPath(me))
   } catch (e: any) {
-    error.value = e?.message || '登录失败'
+    error.value = e?.message || t('login.failed')
   } finally {
     loading.value = false
   }
@@ -112,6 +122,7 @@ async function submit() {
   box-shadow: 0 12px 40px rgba(0,0,0,0.08);
 }
 .login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.login-locale { margin-left: auto; }
 .login-mark {
   width: 42px; height: 42px;
   display: flex; align-items: center; justify-content: center;

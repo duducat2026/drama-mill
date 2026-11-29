@@ -20,7 +20,7 @@
  * 超时判定与失败自动恢复取数（拆分自 generation.ts，供 task-recovery-watchdog 调用）。
  */
 import { db, schema } from '../db/index.js'
-import { and, desc, eq, gte, lt, lte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { watchdogConsentSql } from './watchdog-switch.js'
 import { GEN_TASK_AUTO_RETRY_MIN_AGE_MS, GEN_TASK_AUTO_RETRY_WINDOW_MS, VIDEO_TASK_TIMEOUT_MS, VIDEO_TASK_HARD_LIMIT_MS } from '../utils/rate-config.js'
 import { getAutoRetryMax } from './runtime-config.js'
@@ -60,6 +60,7 @@ export async function getFailedTasksForAutoRetry(maxCount: number): Promise<SysT
   const lower = new Date(Date.now() - GEN_TASK_AUTO_RETRY_WINDOW_MS).toISOString()
   const rows = await db.select().from(schema.sysTask)
     .where(and(
+      inArray(schema.sysTask.type, ['image', 'video']),
       eq(schema.sysTask.status, 'failed'),
       gte(schema.sysTask.updatedAt, lower),
       lte(schema.sysTask.updatedAt, upper),

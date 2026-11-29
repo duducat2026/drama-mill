@@ -1,7 +1,7 @@
 /* Drama Mill — episode 工作台样式（自 episode.workbench.css 按组件归属机械拆分）
    AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com> */
 
-.step-bubble { 
+.step-bubble {
   position: absolute;
   bottom: 16px;
   left: 50%;
@@ -16,7 +16,7 @@
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lift);
 }
-.bubble-btn { 
+.bubble-btn {
   display: flex; align-items: center; gap: 6px;
   min-height: var(--button-height-sm);
   padding: 0 12px; border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 650;
@@ -24,17 +24,17 @@
   transition: all 0.18s var(--ease-out); white-space: nowrap;
   line-height: 1;
 }
-.bubble-btn:hover:not(:disabled) { 
+.bubble-btn:hover:not(:disabled) {
   background: var(--button-bg-hover);
   color: var(--button-text-hover);
 }
 .bubble-btn:disabled {  opacity: 0.44; cursor: not-allowed;
 }
-.bubble-btn:focus-visible { 
+.bubble-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--button-focus);
 }
-.bubble-btn.primary { 
+.bubble-btn.primary {
   margin-left: auto;
   background: var(--action-primary);
   color: var(--action-primary-text);

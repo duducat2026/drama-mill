@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: 后端与前端质量门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+      - name: 配置 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: 安装后端依赖
+        run: npm ci --prefix backend
+      - name: 后端类型检查
+        run: npm --prefix backend run typecheck
+      - name: 运维脚本类型检查
+        run: npm --prefix backend run typecheck:scripts
+      - name: 后端测试
+        run: npm --prefix backend test
+      - name: 300 行门禁
+        run: npm --prefix backend run lint:lines
+      - name: 配置前端 Node 缓存
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 安装前端依赖
+        run: npm ci --prefix frontend
+      - name: 前端测试
+        run: npm --prefix frontend test
+      - name: 前端静态生成
+        run: npm --prefix frontend run generate
+      - name: 补丁格式检查
+        run: git diff --check
+      - name: 候选文件密钥扫描
+        run: node scripts/check-release-secrets.mjs
+
+  config:
+    name: Compose、脚本与 Nginx 配置
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+      - name: 生成临时环境
+        run: bash scripts/init-docker-env.sh
+      - name: Compose 配置校验
+        run: docker compose config --quiet
+      - name: Shell 语法校验
+        run: |
+          bash -n scripts/init-docker-env.sh
+          bash -n scripts/render-nginx-config.sh
+          bash -n scripts/check-nginx-config.sh
+          bash -n scripts/compose-smoke.sh
+          bash -n deployment/*.sh
+          node --check ecosystem.config.cjs
+      - name: Nginx 容器内校验
+        run: bash scripts/check-nginx-config.sh
+
+  docker:
+    name: 多架构镜像构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+      - name: 配置 QEMU
+        uses: docker/setup-qemu-action@v3
+      - name: 配置 Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: 构建 amd64 与 arm64 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: drama-mill:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  smoke:
+    name: 干净 Compose 部署冒烟
+    needs: [quality, config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+      - name: 生成临时环境
+        run: bash scripts/init-docker-env.sh
+      - name: 启动并验证完整部署
+        run: bash scripts/compose-smoke.sh
+      - name: 输出脱敏诊断日志
+        if: failure()
+        run: |
+          docker compose --project-name drama-mill-smoke logs --no-color --tail=200 drama-mill 2>&1 \
+            | sed -E 's/(初始口令: )[0-9a-f]+/\1[REDACTED]/g' || true
+          docker compose --project-name drama-mill-smoke ps -a || true
+      - name: 清理冒烟容器与卷
+        if: always()
+        run: docker compose --project-name drama-mill-smoke down -v --remove-orphans

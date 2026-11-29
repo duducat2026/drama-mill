@@ -35,4 +35,7 @@ import { Toaster } from 'vue-sonner'
 
 <style>
 @import '~/assets/studio.css';
+@import '~/assets/styles/workspace.css';
+@import '~/assets/styles/workspace-dialogs.css';
+@import '~/assets/styles/workspace-invite.css';
 </style>

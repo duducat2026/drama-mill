@@ -21,7 +21,7 @@
     <div class="project-thumb" aria-hidden="true">
       <Film :size="34" :stroke-width="1.4" />
       <div class="status-wrap" @click.stop>
-        <button type="button" class="cover-badge tag status-badge" title="点击标记项目状态" @click="statusMenuId = statusMenuId === drama.id ? null : drama.id">
+        <button type="button" class="cover-badge tag status-badge" :title="canEditProject ? '点击标记项目状态' : '无编辑权限'" :disabled="!canEditProject" @click="statusMenuId = statusMenuId === drama.id ? null : drama.id">
           <span class="status-dot" :class="statusDotClass(drama)"></span>
           {{ projectStatus(drama) }}
         </button>
@@ -44,7 +44,8 @@
         </button>
         <div v-if="activeMenuId === drama.id" class="more-menu" @click.stop>
           <button type="button" class="menu-item" @click="activeMenuId = null; emit('open', drama)">打开项目</button>
-          <button type="button" class="menu-item is-danger" @click="activeMenuId = null; emit('delete', drama)">删除项目</button>
+          <button v-if="canShareProject" type="button" class="menu-item" @click="activeMenuId = null; emit('share', drama)">项目分享</button>
+          <button v-if="canManageProject" type="button" class="menu-item is-danger" @click="activeMenuId = null; emit('delete', drama)">删除项目</button>
         </div>
       </div>
     </div>
@@ -78,10 +79,14 @@ const props = defineProps({
   index: { type: Number, default: 0 },
   stylePresets: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['open', 'delete'])
+const emit = defineEmits(['open', 'delete', 'share'])
 
 const activeMenuId = ref(null)
 const statusMenuId = ref(null)
+const { currentWorkspace } = useWorkspace()
+const canEditProject = computed(() => props.drama.access?.can_edit !== false)
+const canManageProject = computed(() => props.drama.access?.can_manage !== false)
+const canShareProject = computed(() => currentWorkspace.value?.type === 'team' && canManageProject.value)
 
 // 项目状态由用户手动标记（持久化到 dramas.status），不再按内容自动推算；
 // producing/failed 由生产编排自动写入，展示时并入进行中/失败
@@ -105,7 +110,7 @@ function statusDotClass(d) {
 
 async function setDramaStatus(d, status) {
   statusMenuId.value = null
-  if (currentStatus(d) === status) return
+  if (!canEditProject.value || currentStatus(d) === status) return
   const prev = d.status
   d.status = status
   try {

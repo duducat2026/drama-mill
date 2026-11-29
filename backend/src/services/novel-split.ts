@@ -29,6 +29,7 @@ import { createEpisode } from './episode-create.js'
 import { resolveTextConfigMeta } from './ai.js'
 import { withTextSlot } from '../utils/rate-config.js'
 import { recordTextUsageFromResult } from './cost.js'
+import { resolveWorkspaceAttribution } from './workspace-attribution.js'
 import { logTaskError, logTaskProgress, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 // 纯函数抽在 novel-text.ts（无依赖可独立单测），这里转出保持对外接口不变
@@ -55,6 +56,8 @@ export interface SplitOpts {
   configId?: number
   /** 发起用户（模型配置用户维度 + 建集归属 + 成本归属） */
   userId?: number
+  /** 项目工作室边界；启动时按小说所属项目校正 */
+  workspaceId?: number
   /** 所属项目（内部传递，成本归属用） */
   dramaId?: number
   /** 拆分提示词（来自模版）：注入每集标题/概要生成，引导按模版风格拆分命名 */
@@ -74,7 +77,7 @@ async function generateEpisodeTitleSummary(
 ): Promise<{ title: string; summary: string }> {
   const fallback = { title: group.chapters[0]?.title?.replace(/（\d+）$/, '') || '未命名', summary: '' }
   try {
-    const model = await getModel(undefined, opts.model, opts.configId, opts.userId)
+    const model = await getModel(undefined, opts.model, opts.configId, opts.userId, opts.workspaceId)
     const templateHint = opts.splitPrompt?.trim()
     const agent = new Agent({
       id: 'novel_splitter',
@@ -97,8 +100,8 @@ async function generateEpisodeTitleSummary(
       { maxSteps: 1 },
     ))
     // 标题/概要生成也计入成本（失败不影响拆分）
-    const meta = await resolveTextConfigMeta(opts.userId, opts.configId)
-    await recordTextUsageFromResult(result, meta, { userId: opts.userId, dramaId: opts.dramaId, detail: 'novel_split_titler' })
+    const meta = await resolveTextConfigMeta(opts.userId, opts.configId, opts.workspaceId)
+    await recordTextUsageFromResult(result, meta, { userId: opts.userId, workspaceId: opts.workspaceId, dramaId: opts.dramaId, configId: meta?.configId, detail: 'novel_split_titler' })
     const raw = (result.text || '').trim()
     const jsonText = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
     const start = jsonText.indexOf('{')
@@ -143,6 +146,8 @@ export function startNovelSplit(novelId: number, opts: SplitOpts = {}): Promise<
       await updateNovelSplit(novelId, { splitStatus: 'failed', splitError: '小说尚未创建项目，请先创建项目后再拆分' })
       return false
     }
+    const attribution = await resolveWorkspaceAttribution({ dramaId, userId: opts.userId, workspaceId: opts.workspaceId })
+    opts = { ...opts, workspaceId: attribution.workspaceId ?? undefined }
 
     const targetChars = opts.targetChars && opts.targetChars > 0 ? opts.targetChars : DEFAULT_TARGET_CHARS
     const splitMode = opts.splitMode === 'paragraphs' ? 'paragraphs' : 'chars'

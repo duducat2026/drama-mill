@@ -9,20 +9,44 @@ import assert from 'node:assert/strict'
 const root = new URL('..', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
 
-test('asset-images：编排/批量图片任务按剧集 owner 落库 userId', () => {
+test('asset-images：请求与编排透传操作者，后台缺省回退项目 owner', () => {
   const src = read('src/services/asset-images.ts')
-  // 剧集所有者解析（编排与批量入口无请求态用户）
+  assert.match(src, /userId\?: number/)
+  assert.match(src, /workspaceId\?: number/)
   assert.match(src, /async function dramaOwnerId\(dramaId: number \| null \| undefined\)/)
-  assert.match(src, /schema\.dramas\.userId/)
-  // 三类资产提交入口全部携带 userId（租户目录与配额归属依赖）
-  assert.match(src, /characterId: id, dramaId: char\.dramaId[\s\S]*?userId: await dramaOwnerId\(char\.dramaId\)/)
-  assert.match(src, /sceneId: id, dramaId: scene\.dramaId[\s\S]*?userId: await dramaOwnerId\(scene\.dramaId\)/)
-  assert.match(src, /propId: id, dramaId: prop\.dramaId[\s\S]*?userId: await dramaOwnerId\(prop\.dramaId\)/)
+  assert.equal((src.match(/const userId = opts\.userId \?\? await dramaOwnerId\(dramaId\)/g) || []).length, 3)
+  assert.match(src, /resolveWorkspaceAttribution\(\{ dramaId, userId, workspaceId \}\)/)
+  for (const route of ['characters', 'scenes', 'props']) {
+    assert.equal((read(`src/routes/${route}.ts`).match(/userId: actor\.user\.id/g) || []).length, 2)
+  }
+  const steps = read('src/services/production-steps.ts')
+  assert.equal((steps.match(/batchGenerate(?:Character|Scene|Prop)Images\([^\n]+, \{ userId, workspaceId \}\)/g) || []).length, 3)
+  assert.match(steps, /submitEpisodeVideoBatch\(ep\.id, dramaId, userId, workspaceId\)/)
+  assert.match(read('src/services/director-executor.ts'), /queueCharacterTurnaround\([^\n]+userId: actor\.user\.id/)
 })
 
-test('episode-videos：分镜视频批量提交携带剧集 owner', () => {
+test('episode-videos：分镜视频批量提交优先使用实际操作者', () => {
   const src = read('src/services/episode-videos.ts')
-  assert.match(src, /userId: drama\?\.userId \?\? undefined/)
+  assert.match(src, /submitEpisodeVideoBatch\(\s*episodeId: number, dramaId: number, userId\?: number, workspaceId\?: number\s*\)/)
+  assert.match(src, /userId: userId \?\? drama\?\.userId \?\? undefined/)
+  assert.match(src, /workspaceId: workspaceId \?\? drama\?\.workspaceId \?\? undefined/)
+})
+
+test('production：启动、续跑与批次编排固定实际操作者', () => {
+  const runner = read('src/services/production-runner.ts')
+  assert.match(runner, /user_id: userId \?\? null/)
+  assert.match(runner, /const userId = run\.user_id \?\? drama\?\.userId \?\? undefined/)
+  assert.match(runner, /startProduction\(dramaId, undefined, userId\)/)
+  const route = read('src/routes/production.ts')
+  assert.match(route, /startProduction\(dramaId, fromEpisodeNumber, c\.get\('user'\)\.id\)/)
+  assert.match(route, /resumeProduction\(dramaId, c\.get\('user'\)\.id\)/)
+  const loop = read('src/services/production-batch-loop.ts')
+  assert.match(loop, /const loopOperators = new Map<number, number>\(\)/)
+  assert.match(loop, /userId: operatorUserId \?\? batch\.userId/)
+  assert.match(loop, /startProduction\(dramaId, undefined, userId\)/)
+  assert.match(read('src/routes/production-batch.ts'), /startBatch\(found\.id, c\.get\('user'\)\.id\)/)
+  assert.match(read('src/routes/production-batch.ts'), /produceBatch\(found\.id, c\.get\('user'\)\.id\)/)
+  assert.match(read('src/routes/novels-production.ts'), /startBatch\(batchId, user\.id\)/)
 })
 
 test('migrations：归属回填先按剧集所有者，再兜底种子账号（防跨租户错归）', () => {

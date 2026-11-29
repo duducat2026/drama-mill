@@ -24,10 +24,11 @@
 import { Hono } from 'hono'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db, schema } from '../db/index.js'
-import { badRequest, notFound, now, success } from '../utils/response.js'
+import { badRequest, now, success } from '../utils/response.js'
 import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
 import { createEpisode } from '../services/episode-create.js'
-import { getDramaOwned, getEpisodeFullOwned, getEpisodeOwned } from '../services/ownership.js'
+import { getEpisodeForActor, getEpisodeFullForActor, getProjectForActor } from '../services/project-access.js'
+import { projectActor } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
@@ -37,9 +38,8 @@ const SNAKE_TO_CAMEL: Record<string, string> = { script_content: 'scriptContent'
 const allowed = ['content', 'title', 'description', 'script_content', 'status', 'resolution']
 
 app.put('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getEpisodeOwned(id, user)
+  await getEpisodeForActor(projectActor(c), id, 'edit')
   const body = await c.req.json()
 
   const patch: Record<string, any> = {}
@@ -58,9 +58,8 @@ app.put('/:id', async (c) => {
 // DELETE /episodes/:id — 软删：打 deleted_at 标记后本集对全部查询不可达，
 // 其分镜与生成任务行原样保留（仅失去入口，不做级联物理删除）
 app.delete('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getEpisodeOwned(id, user)
+  await getEpisodeForActor(projectActor(c), id, 'edit')
   await db.update(schema.episodes).set({ deletedAt: now(), updatedAt: now() })
     .where(eq(schema.episodes.id, id))
   return success(c)
@@ -69,10 +68,8 @@ app.delete('/:id', async (c) => {
 // GET /episodes/:id — 单集真身（带 content/script_content MEDIUMTEXT）
 // 正文体积大，只供剧集工作台按需拉当前集；进度/状态轮询一律走轻投影端点
 app.get('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  const { ep } = await getEpisodeFullOwned(id, user)
-  if (!ep) return notFound(c, '剧集不存在')
+  const ep = await getEpisodeFullForActor(projectActor(c), id, 'view')
   return success(c, toSnakeCase(ep))
 })
 
@@ -82,7 +79,7 @@ app.post('/', async (c) => {
   const user = c.get('user')
   const body = await c.req.json()
   if (!body.drama_id) return badRequest(c, 'drama_id required')
-  await getDramaOwned(Number(body.drama_id), user)
+  await getProjectForActor(projectActor(c), Number(body.drama_id), 'edit')
 
   try {
     const ep = await createEpisode(Number(body.drama_id), {
@@ -100,9 +97,8 @@ app.post('/', async (c) => {
 // GET /episodes/:id/characters — 本集关联角色
 // 链接表取 id 集合后按 id + 未软删下推 SQL，不再全表拉取回内存过滤
 app.get('/:id/characters', async (c) => {
-  const user = c.get('user')
   const episodeId = Number(c.req.param('id'))
-  await getEpisodeOwned(episodeId, user)
+  await getEpisodeForActor(projectActor(c), episodeId, 'view')
 
   const bound = await db.select().from(schema.episodeCharacters)
     .where(eq(schema.episodeCharacters.episodeId, episodeId))
@@ -114,9 +110,8 @@ app.get('/:id/characters', async (c) => {
 
 // GET /episodes/:id/scenes — 本集关联场景（同 characters 的下推口径）
 app.get('/:id/scenes', async (c) => {
-  const user = c.get('user')
   const episodeId = Number(c.req.param('id'))
-  await getEpisodeOwned(episodeId, user)
+  await getEpisodeForActor(projectActor(c), episodeId, 'view')
 
   const bound = await db.select().from(schema.episodeScenes)
     .where(eq(schema.episodeScenes.episodeId, episodeId))
@@ -128,9 +123,8 @@ app.get('/:id/scenes', async (c) => {
 
 // GET /episodes/:id/props — 本集关联道具（同 characters 的下推口径）
 app.get('/:id/props', async (c) => {
-  const user = c.get('user')
   const episodeId = Number(c.req.param('id'))
-  await getEpisodeOwned(episodeId, user)
+  await getEpisodeForActor(projectActor(c), episodeId, 'view')
 
   const bound = await db.select().from(schema.episodeProps)
     .where(eq(schema.episodeProps.episodeId, episodeId))

@@ -20,6 +20,19 @@ import { fileURLToPath } from 'node:url'
 
 export default defineNuxtConfig({
   srcDir: 'app/',
+  modules: ['@nuxtjs/i18n'],
+  i18n: {
+    strategy: 'no_prefix',
+    defaultLocale: 'zh',
+    fallbackLocale: 'zh',
+    detectBrowserLanguage: false,
+    locales: [
+      { code: 'zh', name: '中文', file: fileURLToPath(new URL('./app/i18n/locales/zh.ts', import.meta.url)) },
+      { code: 'en', name: 'English', file: fileURLToPath(new URL('./app/i18n/locales/en.ts', import.meta.url)) },
+    ],
+    vueI18n: fileURLToPath(new URL('./app/i18n/i18n.config.ts', import.meta.url)),
+    bundle: { optimizeTranslationDirective: false },
+  },
   // 静态资源在项目根 public/，不随 srcDir 移到 app/public/。
   dir: {
     public: fileURLToPath(new URL('./public/', import.meta.url)),

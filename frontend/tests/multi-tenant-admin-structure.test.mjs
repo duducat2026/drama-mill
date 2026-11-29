@@ -30,7 +30,9 @@ test('login page submits credentials via useAuth', () => {
 
 test('管理员登录直达管理后台，后台侧栏可回到短剧工坊', () => {
   // 登录页按角色分流：admin → /admin/panel，普通用户 → 短剧工坊首页
-  assert.match(loginPage, /navigateTo\(me\?\.role === 'admin' \? '\/admin\/panel' : '\/'\)/)
+  assert.match(loginPage, /function landingPath\(me\)/)
+  assert.match(loginPage, /return me\?\.role === 'admin' \? '\/admin\/panel' : '\/'/)
+  assert.match(loginPage, /navigateTo\(landingPath\(me\)\)/)
   // 管理后台侧栏底部提供回跳入口（与退出登录并列）
   const adminLayout = read('app/layouts/admin.vue')
   assert.match(adminLayout, /<NuxtLink to="\/" class="btn btn-sm btn-ghost">← 回到短剧工坊<\/NuxtLink>/)

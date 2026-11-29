@@ -160,8 +160,9 @@ test('服务商下拉与模板按服务类型过滤：图片侧选不到百炼 T
   assert.ok(text.presetsByType('text').some(p => p.provider === 'token-plan'))
 })
 
-test('only text service configs expose the connection test button', () => {
-  assert.match(settingsPage, /v-if="st\.type === 'text'" class="btn btn-ghost btn-sm" @click="testExistingCfg\(c\)">连通/)
+test('text and tts service configs expose the connection test button', () => {
+  // U3：配音配置也开放连通测试（probe 直达编辑页，后端 ai-config-probe 支持 tts 路径）
+  assert.match(settingsPage, /v-if="st\.type === 'text' \|\| st\.type === 'tts'" class="btn btn-ghost btn-sm" @click="testExistingCfg\(c\)">\{\{ st\.type === 'tts' \? '试听' : '连通' \}\}</)
 })
 
 test('settings page only offers official provider presets', () => {
@@ -184,7 +185,7 @@ test('settings page only offers official provider presets', () => {
 function mountConfigLogic({ type = 'text', id = 'new', configs = [], api = {}, query = {} } = {}) {
   const route = reactive({ name: 'ai-config-editor', path: `/settings/ai/${type}/${id}`, params: { serviceType: type, configId: id }, query })
   const navigations = [], writes = [], messages = []
-  const icons = Object.fromEntries('Plus Pencil Trash2 Loader2 Cpu Palette Star Power AlertTriangle TimerReset Eye EyeOff Copy ArrowLeft FileText Image Video'.split(' ').map(name => [name, name]))
+  const icons = Object.fromEntries('Plus Pencil Trash2 Loader2 Cpu Palette Star Power AlertTriangle TimerReset Eye EyeOff Copy ArrowLeft FileText Image Video AudioLines'.split(' ').map(name => [name, name]))
   // 配置逻辑拆分进 useAiConfigs + useConfigEditor：VM 内按门面顺序组合，再暴露测试所需字段。
   const body = `
     ${composableBody('app/composables/settings/useAiConfigs.js')}
@@ -193,7 +194,8 @@ function mountConfigLogic({ type = 'text', id = 'new', configs = [], api = {}, q
     const s = { ...__cfgApi, ...useConfigEditor(__cfgApi) }
     return {
       cfgForm: s.cfgForm, cfgEditId: s.cfgEditId, cfgReady: s.cfgReady, cfgLoadError: s.cfgLoadError,
-      cfgDirty: s.cfgDirty, cfgSaving: s.cfgSaving, cfgs: s.cfgs, apiKeyVisible: s.apiKeyVisible,
+      cfgDirty: s.cfgDirty, cfgSaving: s.cfgSaving, cfgs: s.cfgs, cfgApiKeyMasked: s.cfgApiKeyMasked,
+      hasConfiguredKey: s.hasConfiguredKey, canManageCfg: s.canManageCfg, cfgCanManage: s.cfgCanManage,
       cfgTesting: s.cfgTesting, cfgTestResult: s.cfgTestResult, serviceTab: s.serviceTab,
       activeServiceTypes: s.activeServiceTypes, loadCfgEditor: s.loadCfgEditor, saveCfg: s.saveCfg,
       startAddCfg: s.startAddCfg, startEditCfg: s.startEditCfg, backToConfigs: s.backToConfigs,
@@ -224,7 +226,7 @@ function mountConfigLogic({ type = 'text', id = 'new', configs = [], api = {}, q
   return { ...state, route, navigations, writes, messages }
 }
 
-const savedConfig = { id: 42, service_type: 'image', name: '已有图片服务', provider: 'openai', api_key: 'test-only-key', base_url: 'https://example.invalid', model: ['model-a', 'model-b'], priority: 7, temperature: null }
+const savedConfig = { id: 42, service_type: 'image', name: '已有图片服务', provider: 'openai', api_key_masked: 'sk-l****cdef', has_api_key: true, can_manage: true, base_url: 'https://example.invalid', model: ['model-a', 'model-b'], priority: 7, temperature: null }
 
 test('三类 Tab 只显示当前类型，选择保存在 URL，新增编辑使用独立路由', async () => {
   const s = mountConfigLogic({ query: { service: 'image' } })
@@ -262,12 +264,11 @@ test('三类新增均初始化模板，保存后返回所属 Tab 且不会意外
   }
 })
 
-test('编辑可按地址重新加载，保留密钥和模型顺序，保存走更新接口', async () => {
+test('编辑不回读密钥，只展示掩码；留空保存不提交 api_key', async () => {
   const s = mountConfigLogic({ type: 'image', id: '42', configs: [savedConfig] })
-  s.apiKeyVisible.value = true
   await s.loadCfgEditor()
-  assert.equal(s.apiKeyVisible.value, false)
-  assert.equal(s.cfgForm.api_key, savedConfig.api_key)
+  assert.equal(s.cfgForm.api_key, '')
+  assert.equal(s.cfgApiKeyMasked.value, savedConfig.api_key_masked)
   assert.equal(s.cfgForm.modelStr, 'model-a, model-b')
   assert.equal(s.cfgForm.priority, 7)
   assert.equal(s.cfgDirty.value, false)
@@ -277,9 +278,32 @@ test('编辑可按地址重新加载，保留密钥和模型顺序，保存走�
   assert.equal(s.writes[0].kind, 'update')
   assert.equal(s.writes[0].id, 42)
   assert.equal(s.writes[0].payload.name, '修改后的名称')
+  assert.equal('api_key' in s.writes[0].payload, false)
   assert.equal(s.writes[0].payload.model.join(','), 'model-a,model-b')
   assert.equal(s.navigations.at(-1).query.service, 'image')
   assert.equal(s.confirmLeaveCfg({ path: '/settings' }, s.route), true)
+})
+
+test('只有输入新密钥时才提交 api_key，保存成功后清空草稿', async () => {
+  const s = mountConfigLogic({ type: 'image', id: '42', configs: [savedConfig] })
+  await s.loadCfgEditor()
+  s.cfgForm.api_key = '  new-secret  '
+  await s.saveCfg()
+  assert.equal(s.writes[0].payload.api_key, 'new-secret')
+  assert.equal(s.cfgForm.api_key, '')
+  assert.equal(s.cfgDirty.value, false)
+})
+
+test('member 配置禁止进入编辑表单，密钥状态与只读权限按元数据判断', async () => {
+  const member = { ...savedConfig, can_manage: false, api_key_masked: undefined }
+  const s = mountConfigLogic({ type: 'image', id: '42', configs: [member] })
+  assert.equal(s.hasConfiguredKey(member), true)
+  assert.equal(s.canManageCfg(member), false)
+  await s.loadCfgEditor()
+  assert.equal(s.cfgReady.value, false)
+  assert.match(s.cfgLoadError.value, /owner 或 admin/)
+  await s.saveCfg()
+  assert.equal(s.writes.length, 0)
 })
 
 test('失效地址、无权配置和加载失败不渲染可保存的空表单', async () => {
@@ -329,11 +353,18 @@ test('修改表单使旧测试响应失效，不显示旧配置的测试结果',
 })
 
 test('连通测试入口只消费一次指令，刷新不会重复调用', async () => {
-  let tests = 0
-  const s = mountConfigLogic({ type: 'image', id: '42', configs: [savedConfig], query: { probe: '1' }, api: { test: async () => { tests++; return { reachable: true } } } })
+  let tests = 0, payload
+  const s = mountConfigLogic({ type: 'image', id: '42', configs: [savedConfig], query: { probe: '1' }, api: { test: async body => { tests++; payload = body; return { reachable: true } } } })
   await s.loadCfgEditor()
   assert.equal(tests, 1)
+  assert.equal(payload.config_id, 42)
+  assert.equal('api_key' in payload, false)
   assert.equal(s.route.query.probe, undefined)
+  s.cfgForm.api_key = 'draft-secret'
+  await s.testDraftCfg()
+  assert.equal(tests, 2)
+  assert.equal(payload.api_key, 'draft-secret')
+  assert.equal(payload.config_id, 42)
   await s.loadCfgEditor()
-  assert.equal(tests, 1)
+  assert.equal(tests, 2)
 })

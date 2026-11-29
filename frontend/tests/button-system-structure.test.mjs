@@ -7,6 +7,7 @@ import { readDetailSources } from './helpers/detail-sources.mjs'
 const studioCss = readFileSync(new URL('../app/assets/studio.css', import.meta.url), 'utf8')
 const indexPage = readFileSync(new URL('../app/pages/index.vue', import.meta.url), 'utf8')
 const defaultLayout = readFileSync(new URL('../app/layouts/default.vue', import.meta.url), 'utf8')
+const headerNav = readFileSync(new URL('../app/components/common/AppHeaderNav.vue', import.meta.url), 'utf8')
 const baseSelect = readFileSync(new URL('../app/assets/styles/base-select.css', import.meta.url), 'utf8')
 const dramaDetail = readDetailSources(new URL('..', import.meta.url))
 const episodeWorkbench = episodeViewSource()
@@ -32,7 +33,7 @@ test('button-like controls share focus-visible and active hooks', () => {
   // 启动台页面级样式在 launcher.css；卡片菜单样式已随组件拆至 project-card.css（父页 scoped 不穿透子组件）
   assert.match(launcherCss, /\.filter-chip:focus-visible\s*\{/)
   assert.match(readFileSync(new URL('../app/assets/styles/project-card.css', import.meta.url), 'utf8'), /\.menu-item:focus-visible\s*\{/)
-  assert.match(defaultLayout, /\.nav-link:focus-visible\s*\{/)
+  assert.match(headerNav, /\.nav-link:focus-visible\s*\{/)
   assert.match(defaultLayout, /\.brand:focus-visible\s*\{/)
   assert.match(baseSelect, /\.base-select-trigger:focus-visible\s*\{/)
   assert.match(baseSelect, /\.base-select-option:focus-visible\s*\{/)

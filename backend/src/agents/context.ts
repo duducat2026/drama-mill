@@ -26,11 +26,14 @@
 import { RequestContext } from '@mastra/core/request-context'
 
 export interface AgentRequestContextValues {
-  episodeId: number
-  dramaId: number
+  // U1 director：会话态无剧集上下文，两键改可选（既有 4 Agent 照传不受影响）
+  episodeId?: number
+  dramaId?: number
+  sessionId?: number
   modelOverride?: string
   textConfigId?: number
   userId?: number
+  workspaceId?: number
 }
 
 /** 路由层入口：把调用参数打包成 RequestContext（空值一律不写入） */
@@ -58,4 +61,12 @@ export function getDramaId(requestContext: RequestContext | undefined): number |
 
 export function getUserId(requestContext: RequestContext | undefined): number | null {
   return readNumeric(requestContext, 'userId')
+}
+
+export function getWorkspaceId(requestContext: RequestContext | undefined): number | null {
+  return readNumeric(requestContext, 'workspaceId')
+}
+
+export function getSessionId(requestContext: RequestContext | undefined): number | null {
+  return readNumeric(requestContext, 'sessionId')
 }

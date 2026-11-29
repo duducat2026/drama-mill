@@ -1,5 +1,7 @@
 # 安全审查报告 drama-mill（2026-11-18）
 
+> 历史快照：本文描述 2026-11-18 审查时状态，不代表当前实现；当前基线见 [SECURITY.md](../SECURITY.md) 与 [repo-wiki.md](repo-wiki.md)。
+
 ## 1. 概述
 
 ### 1.1 审查范围

@@ -22,50 +22,71 @@
  */
 import type { Context, Next } from 'hono'
 import { db, schema } from '../db/index.js'
+import { redactRequestPath } from './logger.js'
+import { isPromptKey, promptMetadata } from '../utils/prompt-metadata.js'
 import { now } from '../utils/response.js'
 
-/** 脱敏：api_key / password 等敏感字段一律替换为 *** */
-const SENSITIVE_KEY = /api_?key|password|token|secret/i
+/** 脱敏：凭证、回调地址与 U5 台词/译文正文一律替换为 *** */
+const SENSITIVE_KEY = /api_?key|authorization|password|token|secret|notify_?address|invite_token|media_signature|signing_secret/i
+const TEXT_KEY = /^(text|source_text|audio_text)$/
 
-function redactDetail(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      for (const key of Object.keys(parsed)) {
-        if (SENSITIVE_KEY.test(key)) parsed[key] = '***'
-        if (typeof parsed[key] === 'string' && parsed[key].length > 500) parsed[key] = parsed[key].slice(0, 500) + '…'
-      }
+function redactValue(value: unknown, depth = 0): unknown {
+  if (depth > 8) return '[depth-limit]'
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, depth + 1))
+  if (!value || typeof value !== 'object') {
+    if (typeof value === 'string' && /\/api\/v1\/media\/\d+\/content\?/.test(value)) return '[signed-media-url]'
+    return typeof value === 'string' && value.length > 500 ? value.slice(0, 500) + '…' : value
+  }
+  const output: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_KEY.test(key) || TEXT_KEY.test(key)) {
+      output[key] = '***'
+    } else if (isPromptKey(key)) {
+      output[key] = typeof item === 'string' ? promptMetadata(item) : '***'
+    } else {
+      output[key] = redactValue(item, depth + 1)
     }
-    return JSON.stringify(parsed).slice(0, 2000)
+  }
+  return output
+}
+
+export function redactDetail(raw: string): string {
+  try {
+    return JSON.stringify(redactValue(JSON.parse(raw))).slice(0, 2000)
   } catch {
-    return raw.slice(0, 2000)
+    return '[invalid-json]'
   }
 }
 
 export async function auditMiddleware(c: Context, next: Next) {
-  await next()
-
   const method = c.req.method
-  if (!['POST', 'PUT', 'DELETE'].includes(method)) return
-  const path = c.req.path
-  if (!path.startsWith('/api/v1')) return
+  if (!['POST', 'PUT', 'DELETE'].includes(method)) return next()
+  const requestPath = c.req.path
+  if (!requestPath.startsWith('/api/v1')) return next()
+  const path = redactRequestPath(requestPath)
 
-  // 克隆请求读 body（原件可能已被下游消费）；读取失败不影响审计主体
-  let detail: string | null = null
+  // 必须在下游读取 body 前克隆，否则 JSON 路由的审计正文会变成 null。
+  let detailPromise: Promise<string | null> | null = null
+  let fallbackDetail: string | null = null
   try {
     const contentType = c.req.header('content-type') || ''
     if (contentType.includes('application/json')) {
       const clone = c.req.raw.clone()
-      detail = redactDetail(await clone.text())
+      detailPromise = clone.text().then((raw) => redactDetail(raw)).catch(() => null)
     } else if (contentType.includes('multipart/form-data')) {
-      detail = '[file upload]'
+      fallbackDetail = '[file upload]'
     }
   } catch { /* body 不可读时仅记录路径 */ }
+
+  await next()
+
+  const detail = detailPromise ? await detailPromise : fallbackDetail
 
   const user = c.get('user')
   try {
     await db.insert(schema.auditLogs).values({
       userId: user?.id ?? null,
+      workspaceId: c.get('workspace')?.id ?? null,
       username: user?.username ?? null,
       role: user?.role ?? null,
       method,

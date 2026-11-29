@@ -22,7 +22,7 @@ const storedPanel = (() => {
   try { return JSON.parse(localStorage.getItem(PANEL_STORE_KEY.value) || 'null') } catch { return null }
 })()
 // 首个 refresh 时若已恢复面板位置，跳过按内容自动重置 scriptStep
-const panel = ref(['production', 'export'].includes(storedPanel?.panel) ? storedPanel.panel : 'script')
+const panel = ref(['production', 'overseas', 'export'].includes(storedPanel?.panel) ? storedPanel.panel : 'script')
 const localRaw = ref(''), localScript = ref('')
 const rawContent = computed(() => episode.value?.content || '')
 const scriptContent = computed(() => episode.value?.script_content || episode.value?.scriptContent || '')

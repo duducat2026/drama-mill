@@ -31,6 +31,10 @@ export interface AuthUser {
   nickname: string | null
   /** 模型调用总开关（用户侧）：false = 已关闭，后端拒绝一切新发起的 AI 调用 */
   aiCallEnabled?: boolean
+  workspaceId?: number
+  workspaceType?: 'personal' | 'team'
+  membershipVersion?: number
+  workspaceIds?: number[]
 }
 
 export function getToken(): string | null {
@@ -48,11 +52,15 @@ export function useAuth() {
   const isLoggedIn = computed(() => !!token.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
 
+  function replaceToken(next: string) {
+    token.value = next
+    localStorage.setItem(TOKEN_KEY, next)
+  }
+
   async function login(username: string, password: string) {
     const data = await api.post<{ token: string; user: AuthUser }>('/auth/login', { username, password })
-    token.value = data.token
+    replaceToken(data.token)
     user.value = data.user
-    localStorage.setItem(TOKEN_KEY, data.token)
     return data.user
   }
 
@@ -85,5 +93,5 @@ export function useAuth() {
     navigateTo('/login')
   }
 
-  return { token, user, isLoggedIn, isAdmin, login, fetchMe, logout, changePassword }
+  return { token, user, isLoggedIn, isAdmin, login, fetchMe, logout, changePassword, replaceToken }
 }

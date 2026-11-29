@@ -18,8 +18,8 @@ test('settings page: 三类配置都有生成测试入口且尊重启用态与�
   assert.match(settingsPage, />生成测试</)
   // 未启用配置禁用按钮，并给出可读提示
   assert.match(settingsPage, /:disabled="!c\.is_active \|\| genTest\.busy"/)
-  // 原连通性测试保留为「连通」，仅文本
-  assert.match(settingsPage, /@click="testExistingCfg\(c\)">连通</)
+  // 原连通性测试保留：文本「连通」；U3 配音配置走同入口但文案为「试听」（后端 probe 支持 tts）
+  assert.match(settingsPage, /@click="testExistingCfg\(c\)">\{\{ st\.type === 'tts' \? '试听' : '连通' \}\}</)
 
   // 前端遵守模型调用总开关：关闭时不发请求
   assert.match(settingsPage, /if \(!aiCallEnabled\.value\)[\s\S]*?模型调用总开关已关闭/)

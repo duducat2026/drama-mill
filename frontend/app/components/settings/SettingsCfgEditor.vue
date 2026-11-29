@@ -51,24 +51,13 @@
           </label>
           <div class="field field-wide">
             <label for="cfg-api-key" class="field-label">API Key</label>
-            <span class="input-affix">
-              <input
-                id="cfg-api-key" v-model="cfgForm.api_key" class="input affix-input mono"
-                :type="apiKeyVisible ? 'text' : 'password'"
-                placeholder="sk-..." autocomplete="off" spellcheck="false"
-              />
-              <button
-                type="button" class="affix-btn" :title="apiKeyVisible ? '隐藏密钥' : '明文查看'"
-                :aria-label="apiKeyVisible ? '隐藏密钥' : '明文查看密钥'" @click="apiKeyVisible = !apiKeyVisible"
-              >
-                <EyeOff v-if="apiKeyVisible" :size="14" />
-                <Eye v-else :size="14" />
-              </button>
-              <button v-if="cfgForm.api_key" type="button" class="affix-btn" title="复制密钥" @click="copyText(cfgForm.api_key, 'API Key 已复制')">
-                <Copy :size="14" />
-              </button>
-            </span>
-            <span class="field-hint">配置只归属本人，其他用户在列表里看不到这条；点眼睛可明文核对已保存的值（前后空格、少一位都在这一步能看出来）。</span>
+            <input
+              id="cfg-api-key" v-model="cfgForm.api_key" class="input mono" type="password"
+              :placeholder="cfgEditId ? '留空保留当前密钥；输入新密钥可替换' : 'sk-...'"
+              autocomplete="new-password" spellcheck="false"
+            />
+            <span v-if="cfgEditId" class="field-hint">当前密钥：<span class="mono">{{ cfgApiKeyMasked || '未配置' }}</span>（仅展示服务端返回的掩码）</span>
+            <span class="field-hint">API Key 只写不读。编辑时留空会保留原密钥，输入新值才会替换。</span>
           </div>
           <label class="field field-wide"><span class="field-label">Base URL</span><input v-model="cfgForm.base_url" class="input mono" placeholder="https://..." />
             <span v-if="presetHint" class="field-hint">{{ presetHint }}</span>
@@ -104,7 +93,7 @@
           <Loader2 v-if="cfgTesting" :size="12" class="animate-spin" />
           {{ cfgTesting ? '测试中…' : '测试配置' }}
         </button>
-        <span class="cfg-save-hint">{{ cfgDirty ? '有未保存的更改' : '配置仅自己可见' }}</span>
+        <span class="cfg-save-hint">{{ cfgDirty ? '有未保存的更改' : '密钥只写不读' }}</span>
         <button type="button" class="btn" :disabled="cfgSaving" @click="backToConfigs">取消</button>
         <button type="submit" class="btn btn-primary" :disabled="cfgSaving">
           <Loader2 v-if="cfgSaving" :size="14" class="animate-spin" />
@@ -116,14 +105,14 @@
 </template>
 
 <script setup>
-import { Loader2, AlertTriangle, Eye, EyeOff, Copy, ArrowLeft } from 'lucide-vue-next'
+import { Loader2, AlertTriangle, ArrowLeft } from 'lucide-vue-next'
 import BaseSelect from '~/components/BaseSelect.vue'
 import SettingsCfgPriceBlock from '~/components/settings/SettingsCfgPriceBlock.vue'
 
 const {
-  route, serviceMeta, cfgServiceType, providerSelectOptions, copyText,
+  route, serviceMeta, cfgServiceType, providerSelectOptions,
   cfgLoading, cfgLoadError, cfgReady, cfgSaving, cfgDirty, cfgTesting, cfgTestResult,
-  cfgForm, apiKeyVisible, presetsByType, applyProviderPreset, presetHint,
+  cfgForm, cfgApiKeyMasked, presetsByType, applyProviderPreset, presetHint,
   loadCfgEditor, saveCfg, testDraftCfg, backToConfigs,
 } = inject('settings-ctx')
 </script>

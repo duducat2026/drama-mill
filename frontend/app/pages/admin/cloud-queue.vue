@@ -43,7 +43,7 @@
         用户：{{ data.user.nickname || data.user.username }}
       </span>
       <span v-if="data?.config" class="cq-updated">
-        网关：{{ data.config.name }}（{{ data.config.api_key }}）
+        网关：{{ data.config.name }}（{{ data.config.api_key_masked }}）
       </span>
       <span v-if="modelSummary" class="cq-updated">模型：{{ modelSummary }}</span>
     </div>

@@ -21,8 +21,10 @@
  * 管理员全量查询在 /admin/costs
  */
 import { Hono } from 'hono'
-import { success } from '../utils/response.js'
+import { success, badRequest } from '../utils/response.js'
 import { aggregateCosts } from '../services/cost.js'
+import { getEpisodeForActor, getProjectForActor, visibleDramaIds } from '../services/project-access.js'
+import { isWorkspaceManager, projectActor, workspacesEnabled } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
@@ -32,7 +34,23 @@ app.get('/my', async (c) => {
   const dramaId = Number(c.req.query('drama_id')) || undefined
   const episodeId = Number(c.req.query('episode_id')) || undefined
   const limit = Math.min(500, Number(c.req.query('limit')) || 100)
-  const data = await aggregateCosts({ userId: user.id, dramaId, episodeId, limit })
+  if (!workspacesEnabled()) {
+    return success(c, await aggregateCosts({ userId: user.id, dramaId, episodeId, limit }))
+  }
+
+  const actor = projectActor(c)
+  let resolvedDramaId = dramaId
+  if (episodeId) {
+    const episode = await getEpisodeForActor(actor, episodeId, 'view')
+    if (resolvedDramaId && resolvedDramaId !== episode.dramaId) return badRequest(c, 'episode 不属于该项目')
+    resolvedDramaId = episode.dramaId
+  }
+  if (resolvedDramaId) await getProjectForActor(actor, resolvedDramaId, 'view')
+  const dramaIds = await visibleDramaIds(actor)
+  const data = await aggregateCosts({
+    workspaceId: actor.workspace!.id, dramaId: resolvedDramaId, episodeId, limit,
+    dramaIds, includeUnattributed: isWorkspaceManager(actor.workspace!.role),
+  })
   return success(c, data)
 })
 

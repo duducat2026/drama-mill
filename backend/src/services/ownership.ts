@@ -82,22 +82,26 @@ export async function getStoryboardOwned(storyboardId: number, user: AuthUser) {
 export async function getCharacterOwned(characterId: number, user: AuthUser) {
   const [row] = await db.select().from(schema.characters).where(eq(schema.characters.id, characterId))
   if (!row) throw new OwnershipError(404, '角色不存在')
+  // U2：主体行（drama_id 空）对项目端点不可见，走 /assets 专用端点
+  if (row.dramaId == null) throw new OwnershipError(404, '角色不存在')
   await getDramaOwned(row.dramaId, user)
-  return row
+  return row as typeof row & { dramaId: number }
 }
 
 export async function getSceneOwned(sceneId: number, user: AuthUser) {
   const [row] = await db.select().from(schema.scenes).where(eq(schema.scenes.id, sceneId))
   if (!row) throw new OwnershipError(404, '场景不存在')
+  if (row.dramaId == null) throw new OwnershipError(404, '场景不存在')
   await getDramaOwned(row.dramaId, user)
-  return row
+  return row as typeof row & { dramaId: number }
 }
 
 export async function getPropOwned(propId: number, user: AuthUser) {
   const [row] = await db.select().from(schema.props).where(eq(schema.props.id, propId))
   if (!row) throw new OwnershipError(404, '道具不存在')
+  if (row.dramaId == null) throw new OwnershipError(404, '道具不存在')
   await getDramaOwned(row.dramaId, user)
-  return row
+  return row as typeof row & { dramaId: number }
 }
 
 /** 小说归属：优先按 novels.user_id（多租户回填后均有）；早期无 user_id 的行回退按所属项目归属；

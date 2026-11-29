@@ -6,11 +6,19 @@
 const IMG_RE = /\.(png|jpe?g|webp|gif)$/i
 const VID_RE = /\.(mp4|webm|mov)$/i
 const HAS_STATIC = /\/static\//
+const SIGNED_MEDIA = /\/api\/v1\/media\/\d+\/content\?/
 const TRAILING_EXT = /\.[^./]+$/
+
+function withVariant(addr: string, variant: 'thumb' | 'poster'): string {
+  return SIGNED_MEDIA.test(addr) ? `${addr}&variant=${variant}` : ''
+}
 
 /** 将原始图片 URL 转换为同名 _thumb.webp；外链/非图片类型透传 */
 export function thumbOf(addr: string): string {
-  if (!addr || !HAS_STATIC.test(addr)) return addr
+  if (!addr) return addr
+  const signed = withVariant(addr, 'thumb')
+  if (signed) return signed
+  if (!HAS_STATIC.test(addr)) return addr
   if (!IMG_RE.test(addr)) return addr
   return addr.replace(TRAILING_EXT, '_thumb.webp')
 }
@@ -25,7 +33,10 @@ export function thumbFallback(evt: Event, fallbackSrc: string) {
 
 /** 将视频 URL 转换为同名 _poster.jpg；无法推导（远程/不支持格式）则返回空串 */
 export function posterOf(addr: string): string {
-  if (!addr || !HAS_STATIC.test(addr)) return ''
+  if (!addr) return ''
+  const signed = withVariant(addr, 'poster')
+  if (signed) return signed
+  if (!HAS_STATIC.test(addr)) return ''
   if (!VID_RE.test(addr)) return ''
   return addr.replace(TRAILING_EXT, '_poster.jpg')
 }

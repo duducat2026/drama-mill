@@ -17,7 +17,7 @@
               <span v-else class="pipe-section-dot" />
             </span>
             <span>{{ section.label }}</span>
-            <span v-if="sectionState(section.id) === 'active'" class="pipe-section-tag">进行中</span>
+            <span v-if="sectionState(section.id) === 'active'" class="pipe-section-tag">{{ t('nav.inProgress') }}</span>
           </div>
           <button
             v-for="item in section.items"
@@ -55,7 +55,7 @@
         </div>
         <button class="refresh-btn" @click="refresh">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-          刷新数据
+          {{ t('nav.refreshData') }}
         </button>
       </div>
     </aside>
@@ -65,6 +65,7 @@
 import { EPISODE_WB } from '~/composables/episode/workbench-context'
 
 const wb = inject(EPISODE_WB)
+const { t } = useI18n()
 const {
   sidebarSections, sectionState, activeSubStepKey, goSubStep,
   sidebarJumpSteps, refresh,

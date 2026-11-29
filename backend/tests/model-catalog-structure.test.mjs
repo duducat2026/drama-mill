@@ -41,9 +41,11 @@ test('目录表收编 schema/DDL/init.sql，迁移脚本按 id upsert 幂等且�
   assert.match(schema, /index\('idx_mcm_model_id'\)/)
   assert.match(schema, /index\('idx_mcp_model_id'\)/)
 
-  const ddl = read('src/db/mysql-schema-platform.ts')
+  const ddl = read('src/db/mysql-schema-model-catalog.ts')
   assert.match(ddl, /CREATE TABLE IF NOT EXISTS model_catalog_models/)
   assert.match(ddl, /CREATE TABLE IF NOT EXISTS model_catalog_prices/)
+  const platform = read('src/db/mysql-schema-platform.ts')
+  assert.match(platform, /mysqlSchemaModelCatalogStatements/)
 
   const init = read('../docker/init.sql')
   assert.match(init, /CREATE TABLE IF NOT EXISTS model_catalog_models/)

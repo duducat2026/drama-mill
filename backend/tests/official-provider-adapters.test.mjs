@@ -16,7 +16,7 @@ const routeBlock = (source, route) => {
 
 test('backend provider registry only ships official model providers', () => {
   const registry = read('src/services/adapters/registry.ts')
-  const ai = read('src/services/ai.ts')
+  const ai = read('src/services/ai-config-shared.ts')
   const aiConfigRoute = readAiConfigRouteSources(root)
   const useApi = read('../frontend/app/composables/useApi.ts')
 
@@ -43,32 +43,33 @@ test('text agents keep OpenAI provider routing for non-Gemini configs', () => {
 })
 
 test('text provider base URL handling uses official Gemini v1beta endpoint', () => {
-  const ai = read('src/services/ai.ts')
+  const ai = read('src/services/ai-config-shared.ts')
 
   assert.match(ai, /provider === 'gemini'/)
   assert.match(ai, /return joinProviderUrl\(config\.baseUrl,\s*'\/v1beta',\s*''\)/)
 })
 
 test('backend rejects unsupported providers at DB and route boundaries', () => {
+  const shared = read('src/services/ai-config-shared.ts')
   const ai = read('src/services/ai.ts')
   const route = readAiConfigRouteSources(root)
 
-  assert.match(ai, /officialProviders/)
+  assert.match(shared, /officialProviders/)
   // 文本新增百炼官方入口（OpenAI 兼容模式），图片/视频既有百炼入口不变
   // Model Router 网关：文本走 OpenAI Chat 兼容、图片/视频走 DashScope 兼容体，三类均已开白名单
   // Token Plan 套餐（sk-sp- Key）与按量付费同协议族、仅站点不同，但只开放文本与视频
-  assert.match(ai, /text:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
+  assert.match(shared, /text:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
   // 后续迭代：图片新增百炼，视频新增 MiniMax / 百炼官方入口
-  assert.match(ai, /image:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'model-router'\s*\]/)
-  assert.match(ai, /video:\s*\[\s*'volcengine',\s*'minimax',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
+  assert.match(shared, /image:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'model-router'\s*\]/)
+  assert.match(shared, /video:\s*\[\s*'volcengine',\s*'minimax',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
   // 套餐图片端点只支持同步（异步 text2image 实测 403），不纳入图片服务：图片白名单必须不含 token-plan
-  assert.doesNotMatch(ai, /image:\s*\[[^\]]*'token-plan'/)
-  assert.doesNotMatch(ai, /'deepseek'/)
-  assert.doesNotMatch(ai, /'ali'/)
-  assert.doesNotMatch(ai, /'vidu'/)
-  assert.doesNotMatch(ai, /audio:\s*\[/)
+  assert.doesNotMatch(shared, /image:\s*\[[^\]]*'token-plan'/)
+  assert.doesNotMatch(shared, /'deepseek'/)
+  assert.doesNotMatch(shared, /'ali'/)
+  assert.doesNotMatch(shared, /'vidu'/)
+  assert.doesNotMatch(shared, /audio:\s*\[/)
   assert.match(ai, /isOfficialProvider/)
-  assert.match(ai, /isOfficialProvider\(serviceType,\s*r\.provider\)/)
+  assert.match(ai, /inArray\(schema\.aiServiceConfigs\.provider, \[\.\.\.providers\]\)/)
   assert.match(ai, /isOfficialProvider\(row\.serviceType as ServiceType,\s*row\.provider\)/)
 
   assert.match(route, /isOfficialProvider/)
@@ -147,7 +148,9 @@ test('adapter registry fails closed for unsupported providers', () => {
   assert.match(registry, /Unsupported video provider/)
   assert.doesNotMatch(registry, /\|\|\s*imageAdapters\['minimax'\]/)
   assert.doesNotMatch(registry, /\|\|\s*videoAdapters\['minimax'\]/)
-  assert.doesNotMatch(registry, /ttsAdapters/)
+  // U3 恢复配音链路：TTS 表存在且同样 fail-closed（无 fallback）
+  assert.match(registry, /ttsAdapters/)
+  assert.match(registry, /Unsupported TTS provider/)
 })
 
 test('OpenAI image adapter defaults to GPT Image instead of legacy DALL-E', () => {

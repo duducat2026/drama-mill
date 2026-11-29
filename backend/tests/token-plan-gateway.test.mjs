@@ -88,13 +88,13 @@ test('token-plan 视频：wan3.0 走 media/ratio/resolution/audio，happyhorse �
 })
 
 test('白名单/文本端点/注册表：文本与视频认 token-plan，图片不开放', () => {
-  const ai = read('src/services/ai.ts')
+  const ai = read('src/services/ai-config-shared.ts')
   assert.match(ai, /text: \[[^\]]*'token-plan'/)
   assert.match(ai, /video: \[[^\]]*'token-plan'/)
   // 图片不开放：套餐图片端点只支持同步，生图仍走按量付费 dashscope
   assert.doesNotMatch(ai, /image: \[[^\]]*'token-plan'/)
   // 文本端点补 /compatible-mode/v1（填站点根也自动补全，已含则不重复叠加）
-  assert.match(ai, /if \(provider === 'token-plan'\) \{\n\s*return joinProviderUrl\(config\.baseUrl, '\/compatible-mode\/v1', ''\)/)
+  assert.match(ai, /if \(provider === 'token-plan'\) return joinProviderUrl\(config\.baseUrl, '\/compatible-mode\/v1', ''\)/)
   const registry = read('src/services/adapters/registry.ts')
   assert.match(registry, /'token-plan': new TokenPlanVideoAdapter\(\)/)
   assert.doesNotMatch(registry, /TokenPlanImageAdapter/)

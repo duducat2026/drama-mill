@@ -20,7 +20,7 @@
  * 任务恢复链路（拆分自 generation.ts）：重启恢复中断任务、历史任务结果探测、失败任务重试。
  */
 import { db, schema } from '../db/index.js'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { getResumeConfigById } from './ai.js'
 import { assertAiCallEnabled } from './ai-switch.js'
 import { now } from '../utils/response.js'
@@ -33,6 +33,9 @@ import { isConfigTestParams, parseTaskParams, CONFIG_TEST_MAX_MS } from './gener
 import type { TaskType } from './generation.js'
 import { failTask, resolveResumeConfig } from './generation-selfheal.js'
 import { handleImageComplete, handleVideoComplete, pollTask, pollTaskTracked } from './generation-poll.js'
+import { assertMediaTaskType, failInterruptedNonMediaTasks } from './task-recovery-nonmedia.js'
+import { renewMediaTaskReservation } from './workspace-task-budget.js'
+import { transitionReservedTask } from './workspace-reservations.js'
 
 /**
  * 服务重启后恢复中断的生成任务（任务已落库，不因进程重启而作废）：
@@ -40,7 +43,11 @@ import { handleImageComplete, handleVideoComplete, pollTask, pollTaskTracked } f
  * - 无 task_id（同步/流式请求被中断）→ 重新执行生成
  */
 export async function resumeInterruptedTasks() {
-  const rows = await db.select().from(schema.sysTask).where(eq(schema.sysTask.status, 'processing'))
+  await failInterruptedNonMediaTasks()
+  const rows = await db.select().from(schema.sysTask).where(and(
+    eq(schema.sysTask.status, 'processing'),
+    inArray(schema.sysTask.type, ['image', 'video']),
+  ))
   if (!rows.length) return
 
   let resumed = 0
@@ -77,7 +84,7 @@ export async function resumeInterruptedTasks() {
       }).finally(() => { endPolling(type) })
       continue
     }
-    const config = await resolveResumeConfig(type, record.provider, record.userId)
+    const config = await resolveResumeConfig(type, record.provider, record.userId, record.workspaceId, testParams.configId)
     if (!config) {
       await failTask(record.id, '服务重启，生成任务中断，请重试')
       continue
@@ -110,6 +117,7 @@ const HISTORICAL_PROBE_TIMEOUT_MS = 15_000
 export async function probeHistoricalTask(id: number): Promise<'completed' | 'pending' | 'resubmit'> {
   const [record] = await db.select().from(schema.sysTask).where(eq(schema.sysTask.id, id))
   if (!record || record.status === 'completed') return 'resubmit'
+  assertMediaTaskType(record.type)
   if (!record.taskId) return 'resubmit'
   // 硬性墙钟检查：超过上限的任务不再探测恢复轮询，直接走重提流程
   // （上游队列永久 PENDING 时探测也会返回 pending，导致无限循环恢复轮询）
@@ -120,7 +128,8 @@ export async function probeHistoricalTask(id: number): Promise<'completed' | 'pe
 
   const type = record.type as TaskType
   const label = taskLabel(type)
-  const config = await resolveResumeConfig(type, record.provider, record.userId)
+  const params = parseTaskParams(record.params)
+  const config = await resolveResumeConfig(type, record.provider, record.userId, record.workspaceId, params.configId)
   if (!config) return 'resubmit'
 
   const adapter = type === 'image' ? getImageAdapter(config.provider) : getVideoAdapter(config.provider)
@@ -134,11 +143,11 @@ export async function probeHistoricalTask(id: number): Promise<'completed' | 'pe
 
     if (pollResp.status === 'completed') {
       if (type === 'video' ? !pollResp.videoUrl : !pollResp.imageUrl) return 'resubmit'
-      // markTaskCompleted 仅对 processing 写终态：先由 failed 翻回 processing，翻不动说明已被并发流程接管，直接视为救回
-      const [rs] = await db.update(schema.sysTask)
-        .set({ status: 'processing', errorMsg: null, updatedAt: now() })
-        .where(and(eq(schema.sysTask.id, id), eq(schema.sysTask.status, 'failed')))
-      if ((rs?.affectedRows ?? 0) === 0) return 'completed'
+      // 历史结果已付费：仅恢复处理态取回结果，不重新预留预算或存储。
+      const reopened = await transitionReservedTask(id, 'failed', {
+        status: 'processing', errorMsg: null, updatedAt: now(),
+      }, 'all')
+      if (!reopened) return 'completed'
       if (type === 'video') {
         logTaskSuccess(label, 'probe-historical-complete', { id, taskId: record.taskId, videoUrl: pollResp.videoUrl })
         await handleVideoComplete(record, pollResp.videoUrl!, null)
@@ -155,9 +164,10 @@ export async function probeHistoricalTask(id: number): Promise<'completed' | 'pe
     }
     // 上游仍在生成：恢复轮询继续等待结果（不消耗重试额度，不算一次重提）
     logTaskProgress(label, 'probe-historical-pending', { id, taskId: record.taskId })
-    await db.update(schema.sysTask)
-      .set({ status: 'processing', errorMsg: null, updatedAt: now() })
-      .where(and(eq(schema.sysTask.id, id), eq(schema.sysTask.status, 'failed')))
+    const reopened = await transitionReservedTask(id, 'failed', {
+      status: 'processing', errorMsg: null, updatedAt: now(),
+    }, 'all')
+    if (!reopened) return 'pending'
     pollTaskTracked(record, config, record.taskId)
     return 'pending'
   } catch (err: any) {
@@ -176,6 +186,7 @@ export async function probeHistoricalTask(id: number): Promise<'completed' | 'pe
 export async function retryTask(id: number, opts: { auto?: boolean } = {}): Promise<number> {
   const [record] = await db.select().from(schema.sysTask).where(eq(schema.sysTask.id, id))
   if (!record) throw new Error('任务不存在')
+  assertMediaTaskType(record.type)
   if (record.status === 'processing') throw new Error('任务执行中，无需重试')
   if (record.status === 'completed') throw new Error('任务已完成，无需重试')
   // 人工放弃的任务（管理后台标记）不允许直接重试，需先复活，防止无法处理的任务被反复提交
@@ -199,13 +210,14 @@ export async function retryTask(id: number, opts: { auto?: boolean } = {}): Prom
   // 重提前过模型调用总开关：关闭时直接抛错，不把任务置为 processing 后空跑一轮
   // （上方的历史结果探测/恢复轮询属在途任务取结果，不受开关影响）
   await assertAiCallEnabled(record.userId)
-  const config = await resolveResumeConfig(type, record.provider, record.userId)
+  const config = await resolveResumeConfig(type, record.provider, record.userId, record.workspaceId)
   if (!config) throw new Error('未找到可用的 AI 配置，请先到「设置」页启用服务')
 
   const retryCount = opts.auto ? (record.retryCount || 0) + 1 : 0
-  await db.update(schema.sysTask)
-    .set({ status: 'processing', errorMsg: null, taskId: null, retryCount, updatedAt: now() })
-    .where(eq(schema.sysTask.id, id))
+  const renewed = await renewMediaTaskReservation(record, {
+    status: 'processing', errorMsg: null, taskId: null, retryCount, updatedAt: now(),
+  })
+  if (!renewed) throw new Error('任务状态已变化，请刷新后重试')
   // 场景资产状态回到 processing，与任务生命周期保持一致
   if (record.sceneId) {
     await db.update(schema.scenes)

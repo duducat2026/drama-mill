@@ -22,6 +22,7 @@
 import { mastra } from '../mastra/index.js'
 import { buildAgentRequestContext } from '../agents/context.js'
 import { withTextSlot } from '../utils/rate-config.js'
+import { resolveWorkspaceAttribution } from './workspace-attribution.js'
 
 // Mastra v1.17 的 ToolCallChunk / ToolResultChunk 结构：
 // { type: 'tool-call', payload: { toolCallId, toolName, args } }
@@ -48,18 +49,21 @@ export interface AgentRunOpts {
   configId?: number
   maxSteps?: number
   userId?: number
+  workspaceId?: number
 }
 
 /** 执行一次 Agent 对话（同步/异步入口共用） */
 export async function executeAgentRun(agentType: string, message: string, opts: AgentRunOpts) {
   const agent = mastra.getAgent(agentType)
   if (!agent) throw new Error('Agent not found')
+  const attribution = await resolveWorkspaceAttribution({ workspaceId: opts.workspaceId, dramaId: opts.dramaId, userId: opts.userId })
   const requestContext = buildAgentRequestContext({
     episodeId: opts.episodeId,
     dramaId: opts.dramaId,
     modelOverride: opts.model || undefined,
     textConfigId: opts.configId || undefined,
     userId: opts.userId || undefined,
+    workspaceId: attribution.workspaceId ?? undefined,
   })
   // 文本 AI 并发/节奏闸门（TPM 敏感）：剧本改写与分镜拆分统一受 TEXT_AI_MAX_CONCURRENT 约束
   return withTextSlot(() => agent.generate(

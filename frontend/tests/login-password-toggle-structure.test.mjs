@@ -18,9 +18,9 @@ test('登录页密码框支持明文/密文切换', () => {
 })
 
 test('切换按钮不破坏登录表单语义', () => {
-  // 默认密文：showPassword 初始为 false，且隐藏态 title 提示「显示密码」
-  assert.match(login, /:title="showPassword \? '隐藏密码' : '显示密码'"/)
-  assert.match(login, /:aria-label="showPassword \? '隐藏密码' : '显示密码'"/)
+  // 默认密文：showPassword 初始为 false，隐藏态 title 使用本地化「显示密码」
+  assert.match(login, /:title="showPassword \? t\('login\.hidePassword'\) : t\('login\.showPassword'\)"/)
+  assert.match(login, /:aria-label="showPassword \? t\('login\.hidePassword'\) : t\('login\.showPassword'\)"/)
   // 按钮必须 type="button"，否则点击会触发表单 submit
   assert.match(login, /type="button" class="login-pwd-toggle"/)
   // 自动填充与提交值不变

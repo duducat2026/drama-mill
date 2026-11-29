@@ -14,12 +14,18 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REMOTE_HOST=${REMOTE_HOST:-aliyun-drama}
+REMOTE_HOST="${REMOTE_HOST:-}"
 
 log() { printf '\033[1;34m[install-root-scripts]\033[0m %s\n' "$*"; }
+fail() { printf '\033[1;31m[install-root-scripts][ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+
+[ -n "$REMOTE_HOST" ] || fail "必须显式设置 REMOTE_HOST，例如 root@your-server"
+[[ "$REMOTE_HOST" =~ ^([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9_][A-Za-z0-9_.-]*$ \
+  || "$REMOTE_HOST" =~ ^([A-Za-z0-9_][A-Za-z0-9._-]*@)?\[[0-9A-Fa-f:.%]+\]$ ]] \
+  || fail "REMOTE_HOST 必须是 user@host、主机名、IP 或括号包裹的 IPv6 地址"
 
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$REMOTE_HOST" 'echo ok' >/dev/null 2>&1 \
-  || { printf '\033[1;31m无法免密连接 %s\033[0m\n' "$REMOTE_HOST" >&2; exit 1; }
+  || fail "无法免密连接 ${REMOTE_HOST}，请先配置 SSH 公钥"
 
 log "上传脚本到 $REMOTE_HOST:/root/ ..."
 scp -q "$HERE/drama-mill-services.sh" "$HERE/drama-mill-boot-check.sh" "$REMOTE_HOST:/root/"
@@ -35,4 +41,4 @@ ssh -o BatchMode=yes "$REMOTE_HOST" 'pm2 save >/dev/null 2>&1 || true'
 log "验证远端脚本 ..."
 ssh -o BatchMode=yes "$REMOTE_HOST" 'bash /root/drama-mill-services.sh status >/dev/null && echo "status 自检通过"'
 
-log "🎉 安装完成"
+log "安装完成"

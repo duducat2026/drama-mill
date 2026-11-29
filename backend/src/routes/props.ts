@@ -27,7 +27,9 @@ import { success, created, badRequest, now } from '../utils/response.js'
 import { toSnakeCase } from '../utils/transform.js'
 import { generatePropImageFor, batchGeneratePropImages } from '../services/asset-images.js'
 import { ensurePropFinalPrompt } from '../services/final-prompt.js'
-import { getDramaOwned, getPropOwned, assertEpisodeInDrama } from '../services/ownership.js'
+import { assertEpisodeForActor, getProjectAssetForActor, getProjectForActor } from '../services/project-access.js'
+import { resolveSourceSubjectId } from '../services/subject-assets.js'
+import { projectActor } from '../utils/workspace-scope.js'
 import { logTaskError, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
 const app = new Hono()
@@ -44,19 +46,23 @@ function pickBodyField(body: any, snake: string, camel: string) {
 
 // POST /props — 手动建档；带 episode_id 就顺手挂到该集
 app.post('/', async (c) => {
+  const actor = projectActor(c)
   const user = c.get('user')
   const body = await c.req.json()
   if (!body.drama_id) return badRequest(c, 'drama_id required')
   if (!body.name?.trim()) return badRequest(c, 'name required')
-  await getDramaOwned(Number(body.drama_id), user)
+  const dramaId = Number(body.drama_id)
+  await getProjectForActor(actor, dramaId, 'edit')
   // 带 episode_id 时必须属于该项目：否则会把道具挂到他人剧集上
-  if (body.episode_id) await assertEpisodeInDrama(Number(body.episode_id), Number(body.drama_id), user)
+  if (body.episode_id) await assertEpisodeForActor(actor, Number(body.episode_id), dramaId, 'edit')
   const ts = now()
   const res = await db.insert(schema.props).values({
     description: body.description || '',
     type: body.type || '',
     name: body.name.trim(),
-    dramaId: body.drama_id,
+    dramaId,
+    userId: user.id,
+    workspaceId: actor.workspace?.id ?? null,
     createdAt: ts,
     updatedAt: ts,
   })
@@ -75,9 +81,8 @@ app.post('/', async (c) => {
 
 // PUT /props/:id — 外貌/类型/图/最终提示词，按传入字段增量更新
 app.put('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getPropOwned(id, user)
+  await getProjectAssetForActor('prop', id, projectActor(c), 'edit')
   const body = await c.req.json()
   const updates: Record<string, any> = { updatedAt: now() }
   if (body.name !== undefined) updates.name = body.name
@@ -96,26 +101,26 @@ app.put('/:id', async (c) => {
 
 // DELETE /props/:id — 软删：打 deletedAt 戳，行留在库里
 app.delete('/:id', async (c) => {
-  const user = c.get('user')
   const id = Number(c.req.param('id'))
-  await getPropOwned(id, user)
+  await getProjectAssetForActor('prop', id, projectActor(c), 'edit')
   await db.update(schema.props).set({ deletedAt: now(), updatedAt: now() }).where(eq(schema.props.id, id))
   return success(c)
 })
 
 // POST /props/:id/generate-prompt — 只重生成白底单品最终提示词，不动图
 app.post('/:id/generate-prompt', async (c) => {
+  const actor = projectActor(c)
   const user = c.get('user')
   const id = Number(c.req.param('id'))
   const body = await c.req.json()
-  const prop = await getPropOwned(id, user)
+  const prop = await getProjectAssetForActor('prop', id, actor, 'edit')
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
 
   // 集归属 + 与道具同项目双重校验（直接查库无法判定越权）
-  const ep = await assertEpisodeInDrama(Number(body.episode_id), prop.dramaId, user)
+  const ep = await assertEpisodeForActor(actor, Number(body.episode_id), prop.dramaId, 'edit')
 
   logTaskStart('FinalPrompt', 'prop-generate', { force: !!body.force, episodeId: ep.id, propId: id })
-  const finalPrompt = await ensurePropFinalPrompt(prop, ep.id, !!body.force, { model: body.text_model, configId: body.text_config_id ?? undefined, userId: user.id })
+  const finalPrompt = await ensurePropFinalPrompt(prop, ep.id, !!body.force, { model: body.text_model, configId: body.text_config_id ?? undefined, userId: user.id, workspaceId: actor.workspace?.id })
   if (!finalPrompt) {
     logTaskError('FinalPrompt', 'prop-generate', { propId: id, error: 'agent returned empty prompt' })
     return badRequest(c, '最终提示词生成失败，请重试')
@@ -126,20 +131,24 @@ app.post('/:id/generate-prompt', async (c) => {
 
 // POST /props/:id/generate-image — 提交单个道具白底图生成任务
 app.post('/:id/generate-image', async (c) => {
-  const user = c.get('user')
+  const actor = projectActor(c)
   const id = Number(c.req.param('id'))
   const body = await c.req.json()
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
-  const propOwned = await getPropOwned(id, user)
+  const prop = await getProjectAssetForActor('prop', id, actor, 'edit')
   // 集必须属于道具所在项目：否则会拿他人的集锁定配置与归属建任务
-  await assertEpisodeInDrama(Number(body.episode_id), propOwned.dramaId, user)
+  await assertEpisodeForActor(actor, Number(body.episode_id), prop.dramaId, 'edit')
   try {
     logTaskStart('PropImage', 'generate', { episodeId: Number(body.episode_id), propId: id })
     const genId = await generatePropImageFor(id, Number(body.episode_id), {
+      userId: actor.user.id,
+      workspaceId: actor.workspace?.id,
       model: body.model,
       configId: body.config_id ?? undefined,
       textModel: body.text_model,
       textConfigId: body.text_config_id ?? undefined,
+      // U2 跨项目 @引用：主体行作参考图（官方/自有守门）
+      sourceAssetId: await resolveSourceSubjectId('prop', body.source_asset_id, actor),
     })
     logTaskSuccess('PropImage', 'generate', { generationId: genId, propId: id })
     return success(c, { image_generation_id: genId })
@@ -151,19 +160,20 @@ app.post('/:id/generate-image', async (c) => {
 
 // POST /props/batch-generate-images — 按勾选集合批量提图，已有图的也允许重绘
 app.post('/batch-generate-images', async (c) => {
-  const user = c.get('user')
+  const actor = projectActor(c)
   const body = await c.req.json()
   const ids: number[] = (body.prop_ids || []).map(Number).filter(Number.isFinite)
   if (!body.episode_id) return badRequest(c, 'episode_id is required')
   if (!ids.length) return badRequest(c, 'prop_ids is required')
-  const [ep] = await db.select().from(schema.episodes).where(eq(schema.episodes.id, Number(body.episode_id)))
-  if (!ep) return badRequest(c, 'Episode not found')
-  await getDramaOwned(ep.dramaId, user)
+  const ep = await assertEpisodeForActor(actor, Number(body.episode_id), undefined, 'edit')
   // 勾选集合必须全部属于本集所在项目：只校验集归属堵不住跨项目资产 ID
-  const rows = await db.select({ id: schema.props.id, dramaId: schema.props.dramaId })
+  const rows = await db.select({ id: schema.props.id, dramaId: schema.props.dramaId, deletedAt: schema.props.deletedAt })
     .from(schema.props).where(inArray(schema.props.id, ids))
-  if (rows.some(r => r.dramaId !== ep.dramaId)) return badRequest(c, '包含不属于当前项目的道具')
-  const results = await batchGeneratePropImages(Number(body.episode_id), ids, {
+  if (rows.length !== new Set(ids).size || rows.some(r => r.deletedAt || r.dramaId !== ep.dramaId)) {
+    return badRequest(c, '包含不属于当前项目的道具')
+  }
+  const results = await batchGeneratePropImages(ep.id, ids, {
+    userId: actor.user.id,
     model: body.model,
     configId: body.config_id ?? undefined,
     textModel: body.text_model,

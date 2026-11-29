@@ -59,6 +59,9 @@
               </div>
             </div>
 
+            <!-- U2 三层主体资产库：我的主体 / 官方主体 / 项目资产（引入不复制） -->
+            <AssetLibraryPanel :drama-id="dramaId" @imported="onSubjectImported" />
+
             <!-- 资产图片任务列表面板：展示每个资产的生成状态与失败原因 -->
             <div v-if="aiAllItems.length && aiTaskListOpen" class="vp-task-panel">
               <div class="vp-task-panel-head">
@@ -136,6 +139,7 @@ import { EPISODE_WB } from '~/composables/episode/workbench-context'
 import AssetCharacterGrid from './AssetCharacterGrid.vue'
 import AssetPropGrid from './AssetPropGrid.vue'
 import AssetSceneGrid from './AssetSceneGrid.vue'
+import AssetLibraryPanel from './AssetLibraryPanel.vue'
 import { Loader2, Plus } from 'lucide-vue-next'
 
 const wb = inject(EPISODE_WB)
@@ -147,8 +151,14 @@ const {
   exitAssetSelectMode, batchCharImages, batchSceneImages, batchPropImages,
   aiFailedItems, retryAllFailedImages, aiAllItems, aiTaskListOpen, panel,
   aiDoneCount, aiPendingCount, extractingTargets, extractingLabels,
-  doExtractAll, openAssetCreate,
+  doExtractAll, openAssetCreate, dramaId, refreshAssets, loadCrossSubjects,
 } = wb
+
+// 主体/官方行引入本项目后重拉资产列表（引用行落库，形象路径共用），同步刷新跨层 @引用候选
+function onSubjectImported() {
+  refreshAssets()
+  loadCrossSubjects()
+}
 </script>
 
 <style scoped src="~/assets/styles/episode/episode.base.css"></style>

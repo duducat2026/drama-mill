@@ -35,6 +35,10 @@ import { fileURLToPath } from 'url'
 import dramas from './routes/dramas.js'
 import dramasAssets from './routes/dramas-assets.js'
 import episodes from './routes/episodes.js'
+import episodesEdit from './routes/episodes-edit.js'
+import episodesDub from './routes/episodes-dub.js'
+import episodesOverseas from './routes/episodes-overseas.js'
+import voices from './routes/voices.js'
 import storyboards from './routes/storyboards.js'
 import scenes from './routes/scenes.js'
 import characters from './routes/characters.js'
@@ -44,17 +48,27 @@ import aiConfigs, { aiProviders } from './routes/aiConfigs.js'
 import stylePresets from './routes/stylePresets.js'
 import prompts from './routes/prompts.js'
 import agent from './routes/agent.js'
+import agentChat from './routes/agent-chat.js'
 import merge from './routes/merge.js'
 import skills from './routes/skills.js'
 import props from './routes/props.js'
+import assetLibrary from './routes/assets.js'
 import novels from './routes/novels.js'
 import novelSplitTemplates from './routes/novel-split-templates.js'
 import production from './routes/production.js'
 import productionBatch from './routes/production-batch.js'
 import costs from './routes/costs.js'
+import estimate from './routes/estimate.js'
 import userModelPrices from './routes/user-model-prices.js'
 import admin from './routes/admin/index.js'
 import auth from './routes/auth.js'
+import workspaces from './routes/workspaces.js'
+import workspaceUsage from './routes/workspace-usage.js'
+import workspaceMembers from './routes/workspace-members.js'
+import workspaceInvites from './routes/workspace-invites.js'
+import projectGrants from './routes/project-grants.js'
+import media from './routes/media.js'
+import { mediaResponseMiddleware } from './services/media-response.js'
 import { requestLogger, errorHandler } from './middleware/logger.js'
 import { authMiddleware } from './middleware/auth.js'
 import { auditMiddleware } from './middleware/audit.js'
@@ -62,7 +76,17 @@ import { resumeInterruptedTasks } from './services/generation.js'
 import { resumeRunningBatches } from './services/production-batch.js'
 import { startAssetWatchdog } from './services/asset-watchdog.js'
 import { startTaskRecoveryWatchdog } from './services/task-recovery-watchdog.js'
-import { resolveStaticFile } from './utils/storage.js'
+import { resolveStaticFile, isOfficialStaticPath } from './utils/storage.js'
+import { applyFileResponseSecurity } from './utils/file-response-security.js'
+import { workspacesEnabled } from './utils/workspace-scope.js'
+import openV1 from './routes/open/v1/index.js'
+import openApiKeys from './routes/open-api-keys.js'
+import playground from './routes/playground.js'
+import { assertOpenApiSecrets, isOpenApiEnabled } from './services/open-api-config.js'
+import { recoverPendingOpenJobs } from './services/open-api-jobs.js'
+import { startOpenJobSyncWorker } from './services/open-api-sync.js'
+import { startOpenJobCallbackWorker } from './services/open-api-callbacks.js'
+import { pool } from './db/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(__dirname, '../..')
@@ -95,11 +119,10 @@ function pickBodyLimit(path: string) {
   return defaultBodyLimit
 }
 
-// 开发期 Nuxt dev server 与生产同域两个来源都放行，带 cookie
-app.use('*', cors({
-  origin: ['http://localhost:3013', 'http://localhost:5679'],
-  credentials: true,
-}))
+// 开发期 Nuxt dev server 与生产同域来源都放行；生产通过 CORS_ORIGINS 精确配置。
+const corsOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3013,http://localhost:5679,http://127.0.0.1:5679')
+  .split(',').map(origin => origin.trim()).filter(Boolean)
+app.use('*', cors({ origin: corsOrigins, credentials: true }))
 // 体积上限必须排在 requestLogger 之前：否则超限请求会先被日志中间件
 // clone() + text() 全量缓冲进内存（未鉴权即可发起的内存放大 DoS）
 app.use('*', (c, next) => pickBodyLimit(c.req.path)(c, next))
@@ -110,17 +133,37 @@ app.onError(errorHandler)
 
 // 健康检查（探活/部署脚本用，无需鉴权）
 app.get('/api/v1/health', (c) => c.json({ status: 'ok', timestamp: new Date().toISOString() }))
+// 就绪检查：数据库不可用时返回 503，供容器与负载均衡判定。
+app.get('/api/v1/health/ready', async (c) => {
+  try {
+    await pool.query('SELECT 1')
+    return c.json({ status: 'ready', timestamp: new Date().toISOString() })
+  } catch {
+    return c.json({ status: 'unavailable', timestamp: new Date().toISOString() }, 503)
+  }
+})
 
 // 业务 API 子应用：先鉴权再审计
 const api = new Hono()
 api.onError(errorHandler)
 api.use('*', authMiddleware)
 api.use('*', auditMiddleware)
+api.use('*', mediaResponseMiddleware)
 api.route('/auth', auth)
+api.route('/workspaces/usage', workspaceUsage)
+api.route('/workspaces', workspaces)
+api.route('/workspaces/members', workspaceMembers)
+api.route('/workspaces/invites', workspaceInvites)
+// 素材与项目授权子路由必须先注册：/dramas/:id/grants 要抢在项目门面通配前匹配
+api.route('/dramas', projectGrants)
 // 素材子路由必须先注册：/dramas/:id/assets-status 这类具体路径要抢在门面 /dramas/:id 通配前匹配
 api.route('/dramas', dramasAssets)
 api.route('/dramas', dramas)
+api.route('/episodes', episodesEdit)
+api.route('/episodes', episodesOverseas)
 api.route('/episodes', episodes)
+api.route('/episodes', episodesDub)
+api.route('/voices', voices)
 api.route('/storyboards', storyboards)
 api.route('/scenes', scenes)
 api.route('/characters', characters)
@@ -131,27 +174,37 @@ api.route('/ai-providers', aiProviders)
 api.route('/style-presets', stylePresets)
 api.route('/prompts', prompts)
 api.route('/agent', agent)
+// U1 对话式创作入口（SSE 会话 + 确认闸门），鉴权/审计继承 api 全局中间件
+api.route('/agent-chat', agentChat)
 api.route('/merge', merge)
 api.route('/skills', skills)
 api.route('/props', props)
+// U2 三层主体资产库（列表/主体/造型/版本）
+api.route('/assets', assetLibrary)
 api.route('/novels', novels)
 api.route('/novel-split-templates', novelSplitTemplates)
 api.route('/production', production)
 api.route('/production-batch', productionBatch)
 api.route('/costs', costs)
+api.route('/estimate', estimate)
 api.route('/model-prices', userModelPrices)
 api.route('/admin', admin)
+api.route('/open-api', openApiKeys)
+api.route('/playground', playground)
 
+// 签名媒体入口必须挂在业务 API 之前，避免被 JWT 中间件拦截（img/video 无法携带 Authorization）
+app.route('/api/v1/media', media)
 app.route('/api/v1', api)
+app.route('/open/v1', openV1)
 
-// 静态素材分发：images/videos/merged/uploads 四个分类各自可外置目录，
-// 由 resolveStaticFile 按前缀映射；对外的相对路径 static/xxx/... 保持不变，前端零改动。
-// 文件名带 uuid、内容不可变 → 打 immutable 长缓存；不挂鉴权，否则 <img>/<video> 标签加载失败
-// 支持 Range（206 分段）：<video preload="metadata"> 只需头部几 KB，无 Range 支持会整片全量下载
+// 静态素材分发：工作室启用时仅公开 official allowlist；私有媒体统一走签名内容入口。
+// 关闭工作室时保留旧个人链路与 immutable 长缓存；Range/206 供视频 preload 使用。
 app.get('/static/*', async (c) => {
+  if (workspacesEnabled() && !isOfficialStaticPath(c.req.path)) return c.notFound()
   const resolved = resolveStaticFile(c.req.path)
   if (!resolved) return c.notFound()
-  const { abs, contentType } = resolved
+  const { abs } = resolved
+  const contentType = applyFileResponseSecurity(c, resolved.contentType)
   let size: number
   try {
     size = (await fs.promises.stat(abs)).size
@@ -214,6 +267,18 @@ if (/^(1|true|yes)$/i.test(process.env.DISABLE_TASK_RESUME || '')) {
   startAssetWatchdog()
   // 失败自动恢复：超时视频任务判死 + 失败任务自动重提（默认 5 分钟一轮）
   startTaskRecoveryWatchdog()
+}
+
+if (isOpenApiEnabled()) assertOpenApiSecrets()
+const resumeDisabled = /^(1|true|yes)$/i.test(process.env.DISABLE_TASK_RESUME || '')
+if (resumeDisabled) {
+  startOpenJobSyncWorker()
+  startOpenJobCallbackWorker()
+} else {
+  void recoverPendingOpenJobs().catch(err => console.error('恢复开放作业失败:', err?.message)).finally(() => {
+    startOpenJobSyncWorker()
+    startOpenJobCallbackWorker()
+  })
 }
 
 serve({ fetch: app.fetch, port })

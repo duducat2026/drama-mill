@@ -21,7 +21,7 @@
  * 轮询循环 → 完成守卫落库 → 下载落盘/缩略图/海报帧 → 计价 → 回写业务表。
  */
 import { db, schema } from '../db/index.js'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { getImageAdapter, getVideoAdapter } from './adapters/registry'
 import { logTaskProgress, logTaskSuccess, logTaskWarn, redactUrl } from '../utils/task-logger.js'
 import { now } from '../utils/response.js'
@@ -34,6 +34,8 @@ import { isConfigTestParams, parseTaskParams, POLL_PROFILES, CONFIG_TEST_MAX_MS 
 import { failTask } from './generation-selfheal.js'
 import { recordTaskUsage } from './generation-helpers.js'
 import type { TaskType, SysTaskRecord } from './generation.js'
+import { registerMediaFiles } from './media-registry.js'
+import { transitionReservedTask } from './workspace-reservations.js'
 
 export async function markPolling(id: number, taskId: string | undefined) {
   await db.update(schema.sysTask)
@@ -146,18 +148,27 @@ export async function pollTask(record: SysTaskRecord, config: AIConfig, taskId: 
   }
 }
 
+async function registerTaskOutputs(record: SysTaskRecord, paths: Array<string | null>) {
+  await registerMediaFiles(paths, {
+    userId: record.userId,
+    workspaceId: record.workspaceId,
+    dramaId: record.dramaId,
+    episodeId: record.episodeId,
+  }, { allowOverQuota: true })
+}
+
 /** 完成态落库守卫：仅当任务仍为 processing 才写终态（看门狗判失败/重试后旧轮询迟到时跳过，避免重复计价与覆盖写回） */
 async function markTaskCompleted(id: number, fields: { resultUrl?: string | null; localPath: string }): Promise<boolean> {
-  const [rs] = await db.update(schema.sysTask)
-    .set({ ...fields, status: 'completed', completedAt: now(), updatedAt: now() })
-    .where(and(eq(schema.sysTask.id, id), eq(schema.sysTask.status, 'processing')))
-  return (rs?.affectedRows ?? 0) > 0
+  return transitionReservedTask(id, 'processing', {
+    ...fields, status: 'completed', completedAt: now(), updatedAt: now(),
+  }, 'storage')
 }
 
 export async function handleImageComplete(record: SysTaskRecord, imageUrl: string) {
   const localPath = await downloadFile(imageUrl, 'images', tenantNestedPath(record.userId, record.dramaId))
   // 列表页缩略图（前端按命名约定推导地址，失败不影响主流程）
-  await generateImageThumb(localPath)
+  const thumbPath = await generateImageThumb(localPath)
+  await registerTaskOutputs(record, [localPath, thumbPath])
 
   if (!await markTaskCompleted(record.id, { resultUrl: imageUrl, localPath })) {
     logTaskWarn('ImageTask', 'complete-skipped-stale', { id: record.id, localPath })
@@ -172,7 +183,8 @@ export async function handleImageComplete(record: SysTaskRecord, imageUrl: strin
 
 export async function handleImageCompleteBase64(record: SysTaskRecord, base64Data: string, mimeType: string) {
   const localPath = await saveBase64Image(base64Data, mimeType, 'images', tenantNestedPath(record.userId, record.dramaId))
-  await generateImageThumb(localPath)
+  const thumbPath = await generateImageThumb(localPath)
+  await registerTaskOutputs(record, [localPath, thumbPath])
 
   if (!await markTaskCompleted(record.id, { localPath })) {
     logTaskWarn('ImageTask', 'complete-skipped-stale', { id: record.id, localPath })
@@ -210,7 +222,8 @@ export async function writeBackImageAssets(record: SysTaskRecord, localPath: str
 export async function handleVideoComplete(record: SysTaskRecord, videoUrl: string, duration: number | null | undefined) {
   const localPath = await downloadFile(videoUrl, 'videos', tenantNestedPath(record.userId, record.dramaId))
   // 海报帧供列表/封面展示，避免前端为显示首帧缓冲整个视频
-  await extractVideoPoster(localPath)
+  const posterPath = await extractVideoPoster(localPath)
+  await registerTaskOutputs(record, [localPath, posterPath])
 
   if (!await markTaskCompleted(record.id, { resultUrl: videoUrl, localPath })) {
     logTaskWarn('VideoTask', 'complete-skipped-stale', { id: record.id, localPath })
@@ -221,7 +234,8 @@ export async function handleVideoComplete(record: SysTaskRecord, videoUrl: strin
 
   await recordTaskUsage(record)
 
-  if (record.storyboardId) {
+  const params = parseTaskParams(record.params)
+  if (record.storyboardId && params.applyToStoryboard !== false) {
     // record.model 为实际提交模型（多模型分流切换后已同步更新），直接落分镜，免去联表 sys_task
     await db.update(schema.storyboards)
       .set({ videoUrl: localPath, videoModel: record.model || undefined, duration: duration || undefined, updatedAt: now() })

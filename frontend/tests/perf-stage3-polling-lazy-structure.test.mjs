@@ -36,19 +36,20 @@ test('listBatches caps recent batches and counts items via GROUP BY', () => {
 })
 
 // ─── 后端：剧集归属校验轻投影 ───
-test('getEpisodeOwned projects without MEDIUMTEXT columns; full row only for detail', () => {
-  const own = read(backendRoot, 'src/services/ownership.ts')
-  assert.match(own, /const \{ content: _c, scriptContent: _s, \.\.\.episodeLightCols \} = getTableColumns\(schema\.episodes\)/)
-  assert.match(own, /db\.select\(episodeLightCols\)\.from\(schema\.episodes\)/)
-  assert.match(own, /export async function getEpisodeFullOwned/)
-  // 分镜归属链路只取 drama_id
-  assert.match(own, /db\.select\(\{ dramaId: schema\.episodes\.dramaId \}\)/)
+test('getEpisodeForActor projects without MEDIUMTEXT columns; full row only for detail', () => {
+  const access = read(backendRoot, 'src/services/project-access.ts')
+  assert.match(access, /const \{ content: _content, scriptContent: _scriptContent, \.\.\.episodeLightCols \} = getTableColumns\(schema\.episodes\)/)
+  assert.match(access, /db\.select\(episodeLightCols\)\.from\(schema\.episodes\)/)
+  assert.match(access, /export async function getEpisodeFullForActor/)
+  assert.match(access, /db\.select\(\)\.from\(schema\.episodes\)/)
+  // 分镜鉴权同样复用轻投影归属链，不拉剧集正文
+  assert.match(access, /getStoryboardForActor[\s\S]*?findLiveEpisode/)
 
   const eps = read(backendRoot, 'src/routes/episodes.ts')
   // 单集详情（需要正文）用全列版本，其余状态类端点保持轻投影
   const detailBlock = eps.slice(eps.indexOf("app.get('/:id'"), eps.indexOf("app.get('/:id'") + 400)
-  assert.match(detailBlock, /getEpisodeFullOwned\(id, user\)/)
-  assert.match(eps, /getEpisodeOwned\(id, user\)/)
+  assert.match(detailBlock, /getEpisodeFullForActor\(projectActor\(c\), id, 'view'\)/)
+  assert.match(eps, /getEpisodeForActor\(projectActor\(c\), episodeId, 'view'\)/)
 })
 
 // ─── 前端：工作台惰性加载 + 链式轮询 ───

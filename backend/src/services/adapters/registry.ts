@@ -28,7 +28,9 @@ import { MiniMaxVideoAdapter } from './minimax-video'
 import { DashScopeImageAdapter, DashScopeVideoAdapter } from './dashscope'
 import { TokenPlanVideoAdapter } from './token-plan'
 import { ModelRouterImageAdapter, ModelRouterVideoAdapter } from './model-router'
-import type { ImageProviderAdapter, VideoProviderAdapter } from './types'
+import { DashScopeTTSAdapter, TokenPlanTTSAdapter } from './dashscope-tts'
+import { OpenAITTSAdapter } from './openai-tts'
+import type { ImageProviderAdapter, TTSProviderAdapter, VideoProviderAdapter } from './types'
 
 /** 生图侧注册表（openai/gemini/volcengine/dashscope + 自建网关）；百炼 Token Plan 套餐不提供图片服务 */
 export const imageAdapters: Record<string, ImageProviderAdapter> = {
@@ -48,6 +50,13 @@ export const videoAdapters: Record<string, VideoProviderAdapter> = {
   volcengine: new VolcEngineVideoAdapter(),
 }
 
+/** U3 TTS 侧注册表（同步短任务；model-router 网关无 TTS 模型不入表） */
+export const ttsAdapters: Record<string, TTSProviderAdapter> = {
+  dashscope: new DashScopeTTSAdapter(),
+  'token-plan': new TokenPlanTTSAdapter(),
+  openai: new OpenAITTSAdapter(),
+}
+
 /** 图片侧取适配器；provider 小写归一后查表，未注册即拒 */
 export function getImageAdapter(provider: string): ImageProviderAdapter {
   const hit = imageAdapters[provider.toLowerCase()]
@@ -62,6 +71,15 @@ export function getVideoAdapter(provider: string): VideoProviderAdapter {
   const hit = videoAdapters[provider.toLowerCase()]
   if (!hit) {
     throw new Error(`Unsupported video provider: ${provider}`)
+  }
+  return hit
+}
+
+/** TTS 侧取适配器（U3）；未注册厂商 fail-closed，与图片/视频同策略 */
+export function getTTSAdapter(provider: string): TTSProviderAdapter {
+  const hit = ttsAdapters[provider.toLowerCase()]
+  if (!hit) {
+    throw new Error(`Unsupported TTS provider: ${provider}`)
   }
   return hit
 }

@@ -22,7 +22,7 @@ test('useUserPrices：模块级单例共享状态 + 模态映射 + 写后强刷'
   const composable = read('app/composables/settings/useUserPrices.js')
   // 面板与 AI 配置编辑器共用一份列表：状态在模块级而非 composable 内
   assert.match(composable, /^const myPrices = ref\(\[\]\)/m)
-  assert.match(composable, /BILLING_BY_SERVICE = \{ text: 'token', image: 'image', video: 'video_second' \}/)
+  assert.match(composable, /BILLING_BY_SERVICE = \{ text: 'token', image: 'image', video: 'video_second', tts: 'char' \}/)
   // 计价口径与后端一致：按 model 名匹配
   assert.match(composable, /myPrices\.value\.find\(p => p\.model === model\)/)
   assert.match(composable, /pricesLoaded\.value && !force/)
@@ -160,5 +160,3 @@ test('卡头工具条：计数只说一遍、操作右靠、左边缘与价目�
   // 窄屏各占一行时按钮不该右靠悬空（左右内边距保持与价目行同线）
   assert.match(css, /@media \(max-width: 760px\) \{\s*\.price-bar \{ gap: 8px; padding-top: 12px; padding-bottom: 12px; \}\s*\.price-bar-ops \{ margin-left: 0; width: 100%; \}/)
 })
-
-

@@ -4,8 +4,12 @@
   "private": true,
   "description": "Drama Mill 前端：Nuxt 3 + Vue 3，纯 CSS 无组件库",
   "author": "Drama Mill",
-  "license": "AGPL-3.0-only",
-  "repository": { "type": "git", "url": "git+https://github.com/duducat2026/drama-mill.git" },
+  "license": "AGPL-3.0-or-later",
+  "engines": { "node": ">=22.13.0", "npm": ">=10" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duducat2026/drama-mill.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "nuxt dev --port 3013",
@@ -13,9 +17,10 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "test": "node --test 'tests/*.test.mjs'"
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test 'tests/*.test.mjs'"
   },
   "dependencies": {
+    "@nuxtjs/i18n": "^9.5.6",
     "lucide-vue-next": "^0.511.0",
     "nuxt": "^3.17.5",
     "vue": "^3.5.13",

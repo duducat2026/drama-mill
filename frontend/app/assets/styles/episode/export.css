@@ -1,7 +1,7 @@
 /* Drama Mill — episode 工作台样式（自 episode.workbench.css 按组件归属机械拆分）
    AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com> */
 
-.studio-topbar .btn { 
+.studio-topbar .btn {
   height: 26px;
   padding: 0 9px;
   font-size: 10.5px;
@@ -9,12 +9,12 @@
 }
 .content-panel {  flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; min-height: 0;
 }
-.step-empty { 
+.step-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   flex: 1; min-height: 300px; gap: 10px; padding: 46px;
   animation: fadeIn 0.3s var(--ease-out);
 }
-.empty-visual { 
+.empty-visual {
   width: 72px; height: 72px; border-radius: 22px;
   background: var(--bg-1); color: var(--accent);
   border: 1px solid var(--border);
@@ -28,13 +28,13 @@
 }
 .prod-actions .btn {  flex: 1; justify-content: center;
 }
-.asset-detail-section-title .dim { 
+.asset-detail-section-title .dim {
   font-size: 11px;
   font-weight: 560;
   letter-spacing: 0;
   text-align: right;
 }
-.asset-detail-readonly p.dim { 
+.asset-detail-readonly p.dim {
   color: var(--text-3);
 }
 .export-split {  flex: 1; display: flex; min-height: 0;
@@ -61,7 +61,7 @@
 }
 .merge-card-thumb {  position: relative;
 }
-.merge-card-play { 
+.merge-card-play {
   position: absolute;
   inset: 0;
   display: flex;
@@ -76,7 +76,7 @@
 }
 .merge-card.playable:hover .merge-card-play {  opacity: 1;
 }
-.export-merge-empty { 
+.export-merge-empty {
   padding: 14px;
   border: 1px dashed var(--border);
   border-radius: var(--radius);
@@ -84,7 +84,7 @@
   font-size: 12px;
   text-align: center;
 }
-.export-grid { 
+.export-grid {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -93,7 +93,7 @@
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 12px;
 }
-.exp-thumb { 
+.exp-thumb {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -106,7 +106,7 @@
 }
 .exp-thumb-empty {  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-3);
 }
-.exp-thumb-index { 
+.exp-thumb-index {
   position: absolute;
   left: 5px;
   top: 5px;
@@ -118,7 +118,7 @@
   font-size: 10px;
   font-weight: 800;
 }
-.exp-thumb-duration { 
+.exp-thumb-duration {
   position: absolute;
   right: 5px;
   bottom: 5px;
@@ -129,7 +129,7 @@
   font-family: var(--font-mono);
   font-size: 9px;
 }
-.exp-thumb-size { 
+.exp-thumb-size {
   right: auto;
   left: 5px;
 }

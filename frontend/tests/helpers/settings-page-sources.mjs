@@ -1,7 +1,7 @@
 // settings.vue 拆分后的源码拼接 helper（供结构测试读取跨 shell/面板/composable 的断言）。
 // 顺序保证：ai-call-panel(SettingsAiPanel) < setup-panel(SettingsWatchdogPanel)、
 // baseTabs/onMounted/definePageMeta/主图标 import 在 shell、providerPresets→byType 与
-// genTest reactive / loadCfgEditor→apiKeyVisible 各自在同文件内连续。
+// genTest reactive / loadCfgEditor→cfgApiKeyMasked 各自在同文件内连续。
 import { readFileSync } from 'node:fs'
 
 const PARTS = [

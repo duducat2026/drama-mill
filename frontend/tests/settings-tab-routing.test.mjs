@@ -13,7 +13,7 @@ const page = readSettingsSources(root)
 const nuxtConfig = read('nuxt.config.ts')
 
 test('tab 由 URL query 驱动，不再持有本地初值', () => {
-  assert.match(page, /export const SETTINGS_TAB_IDS = \['ai', 'prices', 'watchdogs', 'styles'\]/)
+  assert.match(page, /export const SETTINGS_TAB_IDS = \['ai', 'workspace', 'prices', 'watchdogs', 'styles', 'open-api'\]/)
   assert.match(page, /const DEFAULT_TAB = 'ai'/)
   // getter 只认白名单，脏值（?tab=xxx / ?tab=a&tab=b）回退默认面板
   assert.match(page, /get: \(\) => \(SETTINGS_TAB_IDS\.includes\(route\.query\.tab\) \? route\.query\.tab : DEFAULT_TAB\)/)
@@ -34,8 +34,8 @@ test('点击面板产生可后退的历史记录，默认面板不污染 URL', (
 
 test('面板清单与 URL 白名单同源，query 变化不重建页面', () => {
   // settings.vue 的 baseTabs 顺序必须与 SETTINGS_TAB_IDS 等值，否则刷新会掉回默认面板
-  const tabIds = [...page.matchAll(/\{ id: '(\w+)', label: '[^']+', icon: \w+ \},/g)].map(m => m[1])
-  assert.deepEqual(tabIds, ['ai', 'prices', 'watchdogs', 'styles'])
+  const tabIds = [...page.matchAll(/\{ id: '([-\w]+)', label: (?:'[^']+'|t\('[^']+'\)), icon: \w+ \},/g)].map(m => m[1])
+  assert.deepEqual(tabIds, ['ai', 'workspace', 'prices', 'watchdogs', 'styles', 'open-api'])
   // key 取 path：切面板只换 query，重建会把面板内已加载的数据全丢掉
   assert.match(page, /definePageMeta\(\{ key: route => route\.path \}\)/)
   // 非 hash 路由：?tab= 是真实 query，刷新由后端 200.html 的 SPA fallback 兜底后按 query 渲染

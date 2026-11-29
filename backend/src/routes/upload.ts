@@ -25,12 +25,27 @@ import { Hono } from 'hono'
 import mammoth from 'mammoth'
 import { success, badRequest } from '../utils/response.js'
 import { saveUploadedFile, generateImageThumb } from '../utils/storage.js'
+import { registerMediaFiles } from '../services/media-registry.js'
+import { ensureWorkspaceCapacity } from '../services/workspace-quota.js'
+import { workspacesEnabled } from '../utils/workspace-scope.js'
 
 const app = new Hono()
 
 /** 上传租户隔离段：落 `uploads/{user_id}/`，鉴权上下文缺失时回退 0 */
 function uploadNested(c: any): string {
   return String((c.get('user') as { id?: number } | undefined)?.id ?? 0)
+}
+
+async function registerUploads(c: any, paths: Array<string | null>) {
+  const user = c.get('user')
+  await registerMediaFiles(paths, { userId: user.id, workspaceId: c.get('workspace')?.id })
+}
+
+async function ensureUploadCapacity(c: any, estimateBytes: number) {
+  if (!workspacesEnabled()) return
+  const workspaceId = Number(c.get('workspace')?.id)
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0) throw new Error('上传缺少工作室归属')
+  await ensureWorkspaceCapacity(workspaceId, estimateBytes)
 }
 
 // 图片上传：扩展名白名单 + 文件头校验 + 20MB 上限，落盘名只由已校验的扩展名决定
@@ -79,10 +94,13 @@ app.post('/image', async (c) => {
     return badRequest(c, '文件内容与扩展名不匹配')
   }
 
+  // 原图与缩略图一并预留；登记时还会按实际文件大小做行锁复核。
+  await ensureUploadCapacity(c, buffer.byteLength + 256 * 1024)
   // 丢弃客户端文件名，落盘名只由已校验的扩展名决定
   const path = await saveUploadedFile(buffer, 'uploads', `upload${ext}`, uploadNested(c))
   // 上传图与生图共用一套展示链路：同步出缩略图，生成失败不影响上传本身
-  await generateImageThumb(path)
+  const thumbPath = await generateImageThumb(path)
+  await registerUploads(c, [path, thumbPath])
   return success(c, { url: `/${path}`, path })
 })
 
@@ -153,7 +171,9 @@ async function saveMediaUpload(
   if (buffer.byteLength > maxBytes) {
     return badRequest(c, `${label}文件大小不能超过 ${Math.round(maxBytes / 1024 / 1024)}MB`)
   }
+  await ensureUploadCapacity(c, buffer.byteLength)
   const path = await saveUploadedFile(buffer, 'uploads', file.name, uploadNested(c))
+  await registerUploads(c, [path])
   return success(c, { url: `/${path}`, path })
 }
 
@@ -177,7 +197,9 @@ app.post('/document', async (c) => {
   if (!text) return badRequest(c, '文件内容为空或无法解析')
 
   // 原文留档可追溯（落盘失败不影响文本返回）
-  await saveUploadedFile(buffer, 'uploads', file.name, uploadNested(c)).catch(() => {})
+  await ensureUploadCapacity(c, buffer.byteLength)
+  const archived = await saveUploadedFile(buffer, 'uploads', file.name, uploadNested(c)).catch(() => null)
+  if (archived) await registerUploads(c, [archived])
 
   return success(c, { text, filename: file.name })
 })

@@ -65,7 +65,8 @@ test('admin page uses shared panel with full cloud_only details', () => {
   // 管理侧展示云端有/本地无明细
   assert.match(page, /<CloudQueuePanel v-if="data" :data="data" show-cloud-only \/>/)
   // 管理侧展示配置信息（掩码后的 Key）与查询口径模型清单（多池时列出全部模型）
-  assert.match(page, /data\.config\.api_key/)
+  assert.match(page, /data\.config\.api_key_masked/)
+  assert.doesNotMatch(page, /data\.config\.api_key[^_]/)
   assert.match(page, /modelSummary/)
   assert.match(page, /data\.value\?\.models\?\.length > 1 \? data\.value\.models\.join\('、'\) : data\.value\?\.model/)
 
@@ -84,11 +85,12 @@ test('user page uses shared panel scoped to own tasks, with user nav entry', () 
   assert.match(page, /查询云端/)
   assert.match(page, /本地在途仅统计你的任务/)
   // 用户侧展示本人查询配置（掩码后的 Key）与查询口径模型清单，确认与提交任务所用 Key 一致
-  assert.match(page, /data\.config\.api_key/)
+  assert.match(page, /data\.config\.api_key_masked/)
+  assert.doesNotMatch(page, /data\.config\.api_key[^_]/)
   assert.match(page, /modelSummary/)
 
   // 用户顶部导航入口
-  const layout = read(frontendRoot, 'app/layouts/default.vue')
+  const layout = read(frontendRoot, 'app/components/common/AppHeaderNav.vue')
   assert.match(layout, /to="\/cloud-queue"/)
   assert.match(layout, /ListOrdered/)
 
@@ -120,19 +122,20 @@ test('backend admin cloud-queue masks key and returns full comparison', () => {
   assert.match(admin, /cloud_only: cmp\.cloudOnly/)
 })
 
-test('backend user cloud-queue uses own config and scopes to owner', () => {
+test('backend user cloud-queue uses own config and scopes to workspace authorization', () => {
   const tasks = readTasksRouteSources(backendRoot)
 
   assert.match(tasks, /app\.get\('\/cloud-queue'/)
   // 必须注册在 /:id 之前，避免被参数路由截胡
   assert.ok(tasks.indexOf("app.get('/cloud-queue'") < tasks.indexOf("app.get('/:id'"))
   // 用本人视频配置（模型 + API-KEY）查询，与提交任务所用 Key 一致；返回掩码后的本人配置
-  assert.match(tasks, /resolveCloudQueryTarget\(undefined, c\.req\.query\('model'\), user\.id\)/)
+  assert.match(tasks, /resolveCloudQueryTarget\(undefined, c\.req\.query\('model'\), user\.id, c\.get\('workspace'\)\?\.id\)/)
   assert.match(tasks, /maskApiKey\(cfg\.apiKey\)/)
-  // 本人归属：自有项目 / 无项目但由本人提交（落了 user_id）；
-  // F-20：双 NULL 历史行与「无项目但落了他人 user_id」一律不可见（下推 SQL，见 ownerCond）
-  assert.match(tasks, /ownedDramaIds\(user\)/)
-  assert.match(tasks, /and\(isNull\(schema\.sysTask\.dramaId\), eq\(schema\.sysTask\.userId, user\.id\)\)/)
+  // 工作室 + 项目授权范围；无项目任务仍只归操作者本人
+  assert.match(tasks, /taskListScope\(projectActor\(c\)\)/)
+  assert.match(tasks, /scope\.condition/)
+  assert.match(tasks, /eq\(schema\.sysTask\.workspaceId, actor\.workspace\.id\)/)
+  assert.match(tasks, /and\(isNull\(schema\.sysTask\.dramaId\), eq\(schema\.sysTask\.userId, actor\.user\.id\)\)/)
   assert.doesNotMatch(tasks, /userId\} IS NULL OR/)
   assert.match(tasks, /\.limit\(500\)/)
   // 用户侧仍不返回云端陌生任务明细，只回总量

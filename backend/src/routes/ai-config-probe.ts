@@ -8,7 +8,7 @@
 import { joinProviderUrl } from '../services/adapters/url.js'
 import { tokenPlanRoot } from '../services/adapters/token-plan.js'
 import { isOfficialProvider, parseConfigTemperature } from '../services/ai.js'
-import { toSnakeCase } from '../utils/transform.js'
+import { sanitizeAiConfig, sanitizeAiConfigMetadata } from '../services/ai-config-redaction.js'
 import { assertSafeOutboundUrl } from '../utils/url-validator.js'
 
 export function normalizeTemperature(v: any): number | null {
@@ -29,10 +29,10 @@ export function parseModelList(raw: string | null | undefined): string[] {
   }
 }
 
-/** 把 settings JSON 中的 temperature 透出为顶层字段，便于前端直接读写 */
-export function withParsedFields(r: any) {
+/** 把 settings JSON 中的 temperature 透出为顶层字段；API Key 只回掩码，member 只回元数据。 */
+export function withParsedFields(r: any, metadataOnly = false) {
   return {
-    ...toSnakeCase(r),
+    ...(metadataOnly ? sanitizeAiConfigMetadata(r) : sanitizeAiConfig(r)),
     model: parseModelList(r.model),
     temperature: parseConfigTemperature(r.settings),
   }
@@ -107,7 +107,9 @@ export function buildProbe(serviceType: string, provider: string, baseUrl: strin
       ? '/images/generations'
       : serviceType === 'video'
         ? '/videos/generations'
-        : '/chat/completions'
+        : serviceType === 'tts'
+          ? '/audio/speech'
+          : '/chat/completions'
     const headers = bearerHeaders(apiKey, true)
     // 该网关视频要求异步头，缺了会被判成同步调用而报参数错
     if (p === 'model-router' && serviceType === 'video') headers['X-MR-Async'] = 'true'
