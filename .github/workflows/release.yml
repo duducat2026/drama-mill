@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: 检出发布标签
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: 校验并提取发布信息
@@ -41,9 +41,9 @@ jobs:
           printf 'revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           printf 'source=%s/%s\n' "$SERVER_URL" "$REPOSITORY" >> "$GITHUB_OUTPUT"
       - name: 配置 Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: 构建本机验收镜像
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -55,7 +55,7 @@ jobs:
             org.opencontainers.image.revision=${{ steps.release.outputs.revision }}
             org.opencontainers.image.source=${{ steps.release.outputs.source }}
       - name: 生成镜像 SBOM
-        uses: anchore/sbom-action@v0.17.0
+        uses: anchore/sbom-action@v0.24.4
         with:
           image: drama-mill:${{ steps.release.outputs.tag }}
           format: spdx-json
@@ -64,14 +64,14 @@ jobs:
           upload-release-assets: false
           dependency-snapshot: false
       - name: 上传 SBOM 流程产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ steps.release.outputs.tag }}
           path: sbom.spdx.json
           if-no-files-found: error
           retention-days: 30
       - name: 发布 Release 与 SBOM
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Drama Mill ${{ steps.release.outputs.tag }}
           body: |
