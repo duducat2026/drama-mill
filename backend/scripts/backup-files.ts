@@ -86,7 +86,7 @@ export function createFileArchive(target: FileTarget, output: string): void {
 
 function archiveLines(archive: string, verbose: boolean): string[] {
   const args = verbose ? ['-tvzf', archive] : ['-tzf', archive]
-  const output = execFileSync('tar', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const output = execFileSync('tar', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C.UTF-8', LANG: 'C.UTF-8' } })
   return output.split('\n').filter(Boolean)
 }
 
