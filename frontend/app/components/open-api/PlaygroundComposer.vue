@@ -17,80 +17,16 @@
       </button>
     </div>
 
-    <div class="pg-fields">
-      <ModelSelect
-        v-model="form.model"
-        :label="t('openApi.playground.model')"
-        :options="modelOptions"
-        :default-label="t('openApi.playground.defaultModel')"
-      />
-
-      <label class="pg-field pg-field-wide">
-        <span class="pg-label">{{ t('openApi.playground.prompt') }} <b>*</b></span>
-        <textarea v-model="form.prompt" class="pg-input pg-prompt" rows="7" maxlength="8000" :placeholder="t('openApi.playground.promptPlaceholder')" />
-        <span class="pg-counter">{{ form.prompt.length }} / 8000</span>
-      </label>
-
-      <template v-if="kind === 'image'">
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.size') }}</span>
-          <select v-model="form.size" class="pg-input">
-            <option value="1920x1080">1920 × 1080</option>
-            <option value="1080x1920">1080 × 1920</option>
-            <option value="1024x1024">1024 × 1024</option>
-            <option value="1536x1024">1536 × 1024</option>
-          </select>
-        </label>
-        <label class="pg-field pg-field-wide">
-          <span class="pg-label">{{ t('openApi.playground.referenceImages') }}</span>
-          <textarea v-model="form.referenceImages" class="pg-input pg-urls" rows="3" :placeholder="t('openApi.playground.urlListPlaceholder')" />
-          <span class="pg-hint">{{ t('openApi.playground.referenceHint') }}</span>
-        </label>
-      </template>
-
-      <template v-else>
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.duration') }}</span>
-          <input v-model.number="form.duration" class="pg-input" type="number" min="1" max="30" step="1" />
-        </label>
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.aspectRatio') }}</span>
-          <select v-model="form.aspectRatio" class="pg-input">
-            <option v-for="ratio in ['16:9', '9:16', '1:1', '4:3', '3:4']" :key="ratio" :value="ratio">{{ ratio }}</option>
-          </select>
-        </label>
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.resolution') }}</span>
-          <select v-model="form.resolution" class="pg-input">
-            <option v-for="item in ['480p', '720p', '1080p', '2K']" :key="item" :value="item">{{ item }}</option>
-          </select>
-        </label>
-        <label class="pg-field pg-check">
-          <input v-model="form.generateAudio" type="checkbox" />
-          <span>{{ t('openApi.playground.generateAudio') }}</span>
-        </label>
-        <label class="pg-field pg-field-wide">
-          <span class="pg-label">{{ t('openApi.playground.firstFrame') }}</span>
-          <input v-model="form.firstFrameUrl" class="pg-input" type="url" placeholder="https://" />
-        </label>
-        <label class="pg-field pg-field-wide">
-          <span class="pg-label">{{ t('openApi.playground.lastFrame') }}</span>
-          <input v-model="form.lastFrameUrl" class="pg-input" type="url" placeholder="https://" />
-        </label>
-        <label class="pg-field pg-field-wide">
-          <span class="pg-label">{{ t('openApi.playground.referenceImages') }}</span>
-          <textarea v-model="form.referenceImageUrls" class="pg-input pg-urls" rows="2" :placeholder="t('openApi.playground.urlListPlaceholder')" />
-        </label>
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.referenceVideos') }}</span>
-          <textarea v-model="form.referenceVideoUrls" class="pg-input pg-urls" rows="2" :placeholder="t('openApi.playground.urlListPlaceholder')" />
-        </label>
-        <label class="pg-field">
-          <span class="pg-label">{{ t('openApi.playground.referenceAudio') }}</span>
-          <textarea v-model="form.referenceAudioUrls" class="pg-input pg-urls" rows="2" :placeholder="t('openApi.playground.urlListPlaceholder')" />
-        </label>
-      </template>
-    </div>
+    <GenerationParameterFields
+      :kind="kind"
+      :model="form.model"
+      :model-options="modelOptions"
+      :prompt="form.prompt"
+      :params="parameterValues"
+      @update:model="form.model = $event"
+      @update:prompt="form.prompt = $event"
+      @update:param="setParam"
+    />
 
     <p v-if="error" class="pg-alert is-error"><TriangleAlert :size="14" /> {{ error }}</p>
 
@@ -127,7 +63,7 @@ import { ArrowRight, Image, Loader2, ScanLine, TriangleAlert, Video } from 'luci
 import type { OpenJobKind, OpenPrecheck } from '~/api/openApi'
 import type { PlaygroundForm } from '~/composables/usePlayground'
 
-defineProps<{
+const props = defineProps<{
   kind: OpenJobKind
   form: PlaygroundForm
   modelOptions: Array<{ key: string; model: string; provider: string }>
@@ -137,6 +73,32 @@ defineProps<{
   submitting: boolean
   error: string
 }>()
+const parameterValues = computed(() => props.kind === 'image' ? {
+  size: props.form.size,
+  reference_images: props.form.referenceImages.split('\n').map(item => item.trim()).filter(Boolean),
+} : {
+  duration: props.form.duration,
+  aspect_ratio: props.form.aspectRatio,
+  resolution: props.form.resolution,
+  generate_audio: props.form.generateAudio,
+  first_frame_url: props.form.firstFrameUrl,
+  last_frame_url: props.form.lastFrameUrl,
+  reference_image_urls: props.form.referenceImageUrls.split('\n').map(item => item.trim()).filter(Boolean),
+  reference_video_urls: props.form.referenceVideoUrls.split('\n').map(item => item.trim()).filter(Boolean),
+  reference_audio_urls: props.form.referenceAudioUrls.split('\n').map(item => item.trim()).filter(Boolean),
+})
+const paramFields: Record<string, keyof PlaygroundForm> = {
+  size: 'size', reference_images: 'referenceImages', duration: 'duration',
+  aspect_ratio: 'aspectRatio', resolution: 'resolution', generate_audio: 'generateAudio',
+  first_frame_url: 'firstFrameUrl', last_frame_url: 'lastFrameUrl',
+  reference_image_urls: 'referenceImageUrls', reference_video_urls: 'referenceVideoUrls',
+  reference_audio_urls: 'referenceAudioUrls',
+}
+function setParam(key: string, value: unknown) {
+  const field = paramFields[key]
+  if (!field) return
+  ;(props.form as any)[field] = Array.isArray(value) ? value.join('\n') : value
+}
 defineEmits<{
   'update:kind': [value: OpenJobKind]
   precheck: []

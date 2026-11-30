@@ -10,6 +10,9 @@ const openApi = read('app/api/openApi.ts')
 const core = read('app/api/core.ts')
 const composable = read('app/composables/usePlayground.ts')
 const page = read('app/pages/playground.vue')
+const canvasPage = read('app/pages/canvas.vue')
+const workspace = read('app/components/canvas/CanvasWorkspace.vue')
+const inspector = read('app/components/canvas/CanvasInspector.vue')
 const composer = read('app/components/open-api/PlaygroundComposer.vue')
 const card = read('app/components/open-api/PlaygroundJobCard.vue')
 
@@ -28,7 +31,7 @@ test('统一 API 层兼容嵌套错误，并 suppress Playground 与凭证请求
   assert.match(core, /error\?\.message \|\| json\?\.message/)
   assert.match(core, /error\?\.code \|\| json\?\.error_code/)
   assert.match(core, /error\?\.details \?\? json\?\.details/)
-  assert.match(core, /path\.startsWith\('\/playground'\) \|\| path\.startsWith\('\/open-api'\)/)
+  assert.match(core, /path\.startsWith\('\/playground'\) \|\| path\.startsWith\('\/canvas'\) \|\| path\.startsWith\('\/open-api'\)/)
   assert.match(core, /try \{ return body \? JSON\.stringify\(body\) : undefined \} catch/)
 })
 
@@ -61,20 +64,22 @@ test('轮询复用可见性暂停原语，页面隐藏不持续请求且卸载�
   assert.match(polling, /onBeforeUnmount\(stop\)/)
 })
 
-test('页面与编辑器完整接线预检、确认提交和过期禁用', () => {
-  assert.match(page, /<PlaygroundComposer/)
-  assert.match(page, /:precheck-expired="precheckExpired"/)
-  assert.match(page, /@precheck="runPrecheck"/)
-  assert.match(page, /@submit="submit"/)
-  assert.match(page, /<PlaygroundJobCard/)
-  assert.match(composer, /:disabled="!precheck \|\| precheckExpired \|\| prechecking \|\| submitting"/)
-  assert.match(composer, /precheckExpired \? t\('openApi\.playground\.precheckExpired'\)/)
+test('在线画布完整接线预检、确认提交和过期禁用，旧页面重定向', () => {
+  assert.match(page, /definePageMeta\(\{ redirect: '\/canvas' \}\)/)
+  assert.match(canvasPage, /<CanvasWorkspace/)
+  assert.match(workspace, /<CanvasInspector/)
+  assert.match(workspace, /@precheck="generationView\.runPrecheck"/)
+  assert.match(workspace, /@submit="generationView\.submit"/)
+  assert.match(inspector, /:disabled="!precheck \|\| precheckExpired \|\| prechecking \|\| submitting"/)
+  assert.match(inspector, /precheckExpired \? t\('canvas\.precheckExpired'\)/)
 })
 
 test('鉴权产物必须携带 JWT 并以 Blob 预览，严格限制内容地址', () => {
   assert.match(openApi, /fetchPlaygroundOutput/)
   assert.match(openApi, /\^\\\/api\\\/v1\\\/playground\\\/jobs\\\/\[A-Za-z0-9_-\]\+\\\/outputs\\\/\[A-Za-z0-9_-\]\+\\\/content\$/)
   assert.match(openApi, /headers: authHeaders\(\)/)
+  assert.match(openApi, /fetch\(contentUrl, \{ headers: authHeaders\(\) \}\)/)
+  assert.doesNotMatch(openApi, /fetch\(`\$\{BASE\}\$\{contentUrl\}`/)
   assert.match(openApi, /return response\.blob\(\)/)
   assert.match(card, /fetchPlaygroundOutput\(output\.content_url\)/)
   assert.match(card, /URL\.createObjectURL\(blob\)/)
@@ -90,8 +95,8 @@ test('产物异步加载防止竞态，失败与成功分支都有明确类型',
   assert.match(card, /job\.usage\.price_missing/)
 })
 
-test('Playground 拥有一级导航与独立页面元数据', () => {
-  assert.match(read('app/layouts/default.vue'), /<AppHeaderNav \/>/)
-  assert.match(read('app/components/common/AppHeaderNav.vue'), /to="\/playground"/)
-  assert.match(page, /useHead\(\{ title: 'Playground - Drama Mill' \}\)/)
+test('在线画布拥有一级导航与独立页面元数据', () => {
+  assert.match(read('app/layouts/default.vue'), /<CommonAppHeaderNav \/>/)
+  assert.match(read('app/components/common/AppHeaderNav.vue'), /to="\/canvas"/)
+  assert.match(canvasPage, /useHead\(\{ title: '在线画布 - Drama Mill' \}\)/)
 })

@@ -47,7 +47,7 @@ function responseError(json: any, status: number): ApiError {
 
 /** 登录密码、工作室高风险操作与邀请请求体不进入浏览器日志；其余接口保持原有可观测性。 */
 function requestLogBody(path: string, body: any): string | undefined {
-  if (path.startsWith('/playground') || path.startsWith('/open-api') || path.startsWith('/workspaces/invites')) return undefined
+  if (path.startsWith('/playground') || path.startsWith('/canvas') || path.startsWith('/open-api') || path.startsWith('/workspaces/invites')) return undefined
   if (path === '/auth/login' || path === '/auth/change-password' || path === '/workspaces/current' || path === '/workspaces/transfer-owner') return undefined
   try { return body ? JSON.stringify(body) : undefined } catch { return undefined }
 }
@@ -115,6 +115,7 @@ export const api = {
   get: <T = any>(p: string) => req<T>('GET', p),
   post: <T = any>(p: string, b?: any) => req<T>('POST', p, b),
   put: <T = any>(p: string, b?: any) => req<T>('PUT', p, b),
+  patch: <T = any>(p: string, b?: any) => req<T>('PATCH', p, b),
   del: <T = any>(p: string, b?: any) => req<T>('DELETE', p, b),
 }
 

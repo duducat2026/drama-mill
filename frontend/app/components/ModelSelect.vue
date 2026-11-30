@@ -79,7 +79,7 @@ const menuBox = ref({})
 
 const picked = computed(() =>
   props.options.find(o => (o.key || o.model) === props.modelValue) || null)
-const shownText = computed(() => picked.value?.model || props.defaultLabel)
+const shownText = computed(() => picked.value?.model || props.modelValue || props.defaultLabel)
 
 function toggle() {
   isOpen.value ? close() : open()

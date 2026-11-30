@@ -1,0 +1,9 @@
+.canvas-empty { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center; pointer-events: none; background: radial-gradient(circle at center, #d8ff6206, transparent 46%); }
+.ce-mark { display: grid; place-items: center; width: 62px; height: 62px; margin-bottom: 18px; color: var(--cv-signal); border: 1px solid #d8ff6244; box-shadow: 7px 7px 0 #d8ff6209; transform: rotate(-3deg); }
+.ce-kicker { color: var(--cv-signal); font: 700 8px/1.5 var(--font-mono, monospace); letter-spacing: .18em; }
+.canvas-empty h2 { margin: 7px 0 8px; font: 700 26px/1.2 Georgia, 'Songti SC', serif; }
+.canvas-empty p { max-width: 390px; margin: 0; color: var(--cv-muted); font-size: 12px; line-height: 1.7; }
+.ce-actions { display: flex; gap: 8px; margin-top: 22px; pointer-events: auto; }
+.ce-actions button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid var(--cv-line); color: var(--cv-text); background: #121b16; font: 700 10px var(--font-mono, monospace); cursor: pointer; box-shadow: 3px 3px 0 #0004; }
+.ce-actions button:hover { color: var(--cv-ink); border-color: var(--cv-signal); background: var(--cv-signal); transform: translateY(-1px); }
+@media (max-width: 520px) { .ce-actions { flex-wrap: wrap; justify-content: center; } }

@@ -63,7 +63,7 @@ test('设置中心开放 API tab 可刷新路由，顶栏提供一级入口', ()
   assert.match(settings, /id: 'open-api', label: t\('openApi\.keys\.tab'\)/)
   assert.match(settings, /<LazyOpenApiKeyManager v-else-if="tab === 'open-api'"/)
   assert.match(read('app/composables/settings/useSettingsPage.js'), /'open-api'/)
-  assert.match(read('app/components/common/AppHeaderNav.vue'), /to="\/playground"/)
+  assert.match(read('app/components/common/AppHeaderNav.vue'), /to="\/canvas"/)
 })
 
 test('中英文 U7 文案完整拆分，Teleport 弹层拥有独立主题变量', () => {

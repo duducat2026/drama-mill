@@ -1,0 +1,46 @@
+.canvas-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.ce-edge { pointer-events: stroke; cursor: pointer; }
+.ce-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+.ce-line {
+  fill: none;
+  stroke: var(--cv-signal);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: .78;
+  transition: opacity .15s, stroke-width .15s;
+}
+.ce-dot {
+  fill: var(--cv-ink);
+  stroke: var(--cv-signal);
+  stroke-width: 1.5;
+  transition: fill .15s, r .15s;
+}
+.ce-edge:hover .ce-line { stroke-width: 2.6; opacity: 1; }
+.ce-edge:hover .ce-dot { fill: var(--cv-signal); r: 5.5; }
+.ce-preview {
+  fill: none;
+  stroke: var(--cv-signal);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+  opacity: .8;
+  animation: ce-dash .7s linear infinite;
+}
+@keyframes ce-dash { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) {
+  .ce-preview { animation: none; }
+  .ce-line, .ce-dot { transition: none; }
+}

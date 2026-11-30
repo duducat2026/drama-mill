@@ -1,0 +1,48 @@
+.canvas-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #101913;
+  background-image:
+    linear-gradient(#d8ff6208 1px, transparent 1px),
+    linear-gradient(90deg, #d8ff6208 1px, transparent 1px),
+    linear-gradient(#ffffff03 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff03 1px, transparent 1px);
+  background-position: -1px -1px;
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.canvas-viewport.is-panning { cursor: grabbing; }
+.canvas-viewport.is-connecting { cursor: crosshair; }
+.cv-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.cv-hint,
+.cv-mobile-note {
+  position: absolute;
+  z-index: 12;
+  right: 12px;
+  bottom: 10px;
+  max-width: calc(100% - 24px);
+  padding: 5px 8px;
+  border: 1px solid #d8ff6226;
+  color: var(--cv-muted);
+  background: #0c130fe8;
+  font: 8px/1.4 var(--font-mono, monospace);
+  letter-spacing: .04em;
+  pointer-events: none;
+}
+.cv-mobile-note { color: var(--cv-signal); border-color: #d8ff6244; }
+@media (max-width: 820px) {
+  .canvas-viewport { cursor: default; touch-action: none; }
+  .cv-hint { display: none; }
+}

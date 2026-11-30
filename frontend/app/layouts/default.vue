@@ -38,7 +38,7 @@
 
       <WorkspaceSwitcher />
 
-      <AppHeaderNav />
+      <CommonAppHeaderNav />
 
       <!-- 账号区固定在顶栏最右：改密/登出在任意用户页一步可达 -->
       <div class="header-right">

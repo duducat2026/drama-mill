@@ -31,7 +31,7 @@ test('U8 workspace session replaces the JWT and reloads all workspace-scoped que
 })
 
 test('U8 switcher stays before main navigation while the account area remains rightmost', () => {
-  assert.ok(layout.indexOf('<WorkspaceSwitcher />') < layout.indexOf('<AppHeaderNav />'))
+  assert.ok(layout.indexOf('<WorkspaceSwitcher />') < layout.indexOf('<CommonAppHeaderNav />'))
   assert.match(layout, /<div class="header-right">\s*<CommonLocaleSwitcher \/>\s*<UserMenu \/>\s*<\/div>/)
   assert.match(layout, /\.header-right \{\s*margin-left: auto;/)
   assert.match(switcher, /v-if="enabled" class="ws-create-area"/)

@@ -111,10 +111,11 @@ test('公开路由仅对新预检/提交检查开关，历史读取保持可用'
   const outputs = read('src/routes/open/v1/outputs.ts')
   assert.doesNotMatch(outputs, /assertOpenApiEnabled/)
   const playground = read('src/routes/playground.ts')
-  assert.match(playground, /apiKeyId: null/)
-  assert.match(playground, /source: 'playground'/)
-  assert.match(playground, /scopes: \[\.\.\.OPEN_API_SCOPES\]/)
-  assert.match(playground, /submitOpenJob\(playgroundPrincipal\(c\)/)
+  const principal = read('src/services/playground-principal.ts')
+  assert.match(playground, /canvasPrincipal\(c\)/)
+  assert.match(principal, /apiKeyId: null/)
+  assert.match(principal, /source: 'playground'/)
+  assert.match(principal, /scopes: \[\.\.\.OPEN_API_SCOPES\]/)
 })
 
 test('OpenAPI 3.1 在鉴权前公开，五个操作与统一错误契约齐全', () => {

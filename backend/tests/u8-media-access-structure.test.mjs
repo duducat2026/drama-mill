@@ -43,6 +43,8 @@ test('U8 媒体路由位于 JWT 业务入口之前并复用 Range 内容响应',
   assert.ok(mediaRoute >= 0 && mediaRoute < apiRoute)
   assert.match(index, /api\.use\('\*', mediaResponseMiddleware\)/)
   assert.match(index, /workspacesEnabled\(\) && !isOfficialStaticPath\(c\.req\.path\)/)
+  assert.match(index, /openOutputContentResponse\(\s*c,\s*\{ absolute: abs, size, mimeType: resolved\.contentType \},\s*'public, max-age=31536000, immutable',?\s*\)/)
+  assert.doesNotMatch(index, /fs\.createReadStream/)
   const route = read('src/routes/media.ts')
   assert.match(route, /readSignedMedia\(id, token, variant\)/)
   assert.match(route, /openOutputContentResponse\(c, file, 'private, max-age=60'\)/)

@@ -59,7 +59,7 @@ export function redactRequestPath(path: string): string {
 
 /** 请求体超过这个体积就不进日志：clone().text() 会把整个 body 读进内存 */
 const BODY_LOG_MAX = 1024 * 1024 // 1MB
-const PRIVATE_BODY_PATH = /^\/(?:open\/v1|api\/v1\/(?:playground|open-api\/keys))(?:\/|$)/
+const PRIVATE_BODY_PATH = /^\/(?:open\/v1|api\/v1\/(?:playground|canvas|open-api\/keys))(?:\/|$)/
 
 /**
  * 全局日志中间件 — 打印请求方法/路径/状态/耗时/请求体

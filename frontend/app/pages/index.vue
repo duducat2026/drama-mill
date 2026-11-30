@@ -120,7 +120,7 @@
     </div>
 
     <ProjectCreateDialog v-model:open="showCreate" :style-presets="stylePresets" />
-    <ProjectShareDialog :open="!!shareDrama" :drama="shareDrama" @close="shareDrama = null" />
+    <WorkspaceProjectShareDialog :open="!!shareDrama" :drama="shareDrama" @close="shareDrama = null" />
     <ConfirmDialog
       :open="!!dramaToDelete"
       title="删除项目"

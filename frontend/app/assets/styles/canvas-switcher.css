@@ -1,0 +1,26 @@
+.canvas-switcher { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 0; padding: 11px 14px; border: 1px solid var(--cv-line); background: #121b16; }
+.cs-title-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.cs-kicker { display: block; margin-bottom: 2px; color: var(--cv-signal); font: 700 8px/1.4 var(--font-mono, monospace); letter-spacing: .15em; }
+.cs-title { display: flex; align-items: center; gap: 8px; max-width: 360px; padding: 0; overflow: hidden; border: 0; color: var(--cv-text); background: none; font: 700 18px/1.25 Georgia, 'Songti SC', serif; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.cs-title svg { flex: 0 0 auto; color: var(--cv-muted); }
+.cs-name-input { width: min(320px, 42vw); padding: 4px 7px; border: 1px solid var(--cv-signal); outline: 0; color: var(--cv-text); background: var(--cv-ink); font: 700 16px Georgia, 'Songti SC', serif; }
+.cs-actions { display: flex; gap: 6px; }
+.cs-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--cv-line); color: var(--cv-muted); background: transparent; cursor: pointer; }
+.cs-icon-btn:hover:not(:disabled) { color: var(--cv-signal); border-color: var(--cv-signal); }
+.cs-icon-btn:disabled { opacity: .35; cursor: not-allowed; }
+.cs-meta { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.cs-meta select { max-width: 220px; padding: 6px 8px; border: 1px solid var(--cv-line); border-radius: 0; color: var(--cv-text); background: var(--cv-ink); font: 10px var(--font-mono, monospace); }
+.cs-save { display: inline-flex; align-items: center; gap: 6px; min-width: 92px; color: var(--cv-muted); font: 9px var(--font-mono, monospace); }
+.cs-save > span { width: 6px; height: 6px; background: #6d7d70; }
+.cs-save.is-dirty { color: #ffd08b; }
+.cs-save.is-dirty > span { background: #ffd08b; }
+.cs-save.is-conflict { color: var(--cv-alert); }
+.cs-save.is-conflict > span { background: var(--cv-alert); }
+.cs-error { display: flex; align-items: center; gap: 10px; max-width: 380px; color: var(--cv-alert); font-size: 10px; }
+.cs-error button { flex: 0 0 auto; padding: 3px 6px; border: 1px solid #ff8b5e66; color: var(--cv-alert); background: transparent; font: 9px var(--font-mono, monospace); cursor: pointer; }
+@media (max-width: 820px) {
+  .canvas-switcher { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .cs-title-row { width: 100%; justify-content: space-between; }
+  .cs-meta { width: 100%; justify-content: space-between; }
+  .cs-meta select { max-width: 62vw; }
+}

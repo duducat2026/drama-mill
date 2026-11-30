@@ -1,4 +1,4 @@
-import { api, ApiError, authHeaders, BASE, redirectToLogin } from './core'
+import { api, ApiError, authHeaders, redirectToLogin } from './core'
 
 export const OPEN_API_SCOPES = ['jobs:precheck', 'jobs:submit', 'jobs:read', 'outputs:read'] as const
 export type OpenApiScope = typeof OPEN_API_SCOPES[number]
@@ -128,7 +128,7 @@ export async function fetchPlaygroundOutput(contentUrl: string): Promise<Blob> {
   if (!/^\/api\/v1\/playground\/jobs\/[A-Za-z0-9_-]+\/outputs\/[A-Za-z0-9_-]+\/content$/.test(contentUrl)) {
     throw new ApiError('产物地址无效', 400, 'INVALID_OUTPUT_URL')
   }
-  const response = await fetch(`${BASE}${contentUrl}`, { headers: authHeaders() })
+  const response = await fetch(contentUrl, { headers: authHeaders() })
   if (!response.ok) {
     if (response.status === 401) redirectToLogin(contentUrl)
     let message = `产物读取失败 (${response.status})`

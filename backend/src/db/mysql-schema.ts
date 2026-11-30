@@ -27,6 +27,7 @@ import { mysqlSchemaAudioStatements, officialVoiceSeedStatements } from './mysql
 import { mysqlSchemaOverseasStatements } from './mysql-schema-overseas.js'
 import { mysqlSchemaOpenApiStatements } from './mysql-schema-open-api.js'
 import { mysqlSchemaWorkspaceStatements } from './mysql-schema-workspaces.js'
+import { mysqlSchemaCanvasStatements } from './mysql-schema-canvas.js'
 
 export { mysqlSchemaContentStatements } from './mysql-schema-content.js'
 export { mysqlSchemaPlatformStatements } from './mysql-schema-platform.js'
@@ -58,6 +59,7 @@ export const mysqlSchemaStatements: string[] = [
   ...mysqlSchemaOverseasStatements,
   ...mysqlSchemaOpenApiStatements,
   ...mysqlSchemaWorkspaceStatements,
+  ...mysqlSchemaCanvasStatements,
 ]
 
 export async function initMySqlSchema(pool: Pool) {

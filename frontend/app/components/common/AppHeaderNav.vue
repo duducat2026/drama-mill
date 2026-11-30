@@ -16,9 +16,9 @@
       <ListOrdered :size="15" :stroke-width="1.8" />
       <span>{{ t('shell.queue') }}</span>
     </NuxtLink>
-    <NuxtLink to="/playground" class="nav-link" :class="{ active: route.path.startsWith('/playground') }">
-      <SquareTerminal :size="15" :stroke-width="1.8" />
-      <span>{{ t('shell.playground') }}</span>
+    <NuxtLink to="/canvas" class="nav-link" :class="{ active: route.path.startsWith('/canvas') }">
+      <Workflow :size="15" :stroke-width="1.8" />
+      <span>{{ t('shell.canvas') }}</span>
     </NuxtLink>
     <NuxtLink to="/settings" class="nav-link" :class="{ active: route.path === '/settings' || route.path.startsWith('/settings/') }">
       <Settings :size="15" :stroke-width="1.8" />
@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { BookOpen, LayoutGrid, ListOrdered, Settings, SquareTerminal, Wand2 } from 'lucide-vue-next'
+import { BookOpen, LayoutGrid, ListOrdered, Settings, Wand2, Workflow } from 'lucide-vue-next'
 
 const route = useRoute()
 const { t } = useI18n()

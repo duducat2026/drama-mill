@@ -18,7 +18,7 @@ test('U8 project cards gate status, delete and share by real capabilities', () =
   assert.match(card, /v-if="canManageProject" type="button" class="menu-item is-danger"/)
   assert.match(card, /v-if="canShareProject" type="button" class="menu-item"/)
   assert.match(launcher, /@share="d => shareDrama = d"/)
-  assert.match(launcher, /<ProjectShareDialog :open="!!shareDrama" :drama="shareDrama" @close="shareDrama = null" \/>/)
+  assert.match(launcher, /<WorkspaceProjectShareDialog :open="!!shareDrama" :drama="shareDrama" @close="shareDrama = null" \/>/)
 })
 
 test('U8 project grants keep view/edit/manage independent and revoke all access explicitly', () => {

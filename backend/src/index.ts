@@ -77,11 +77,12 @@ import { resumeRunningBatches } from './services/production-batch.js'
 import { startAssetWatchdog } from './services/asset-watchdog.js'
 import { startTaskRecoveryWatchdog } from './services/task-recovery-watchdog.js'
 import { resolveStaticFile, isOfficialStaticPath } from './utils/storage.js'
-import { applyFileResponseSecurity } from './utils/file-response-security.js'
+import { openOutputContentResponse } from './routes/open-output-content.js'
 import { workspacesEnabled } from './utils/workspace-scope.js'
 import openV1 from './routes/open/v1/index.js'
 import openApiKeys from './routes/open-api-keys.js'
 import playground from './routes/playground.js'
+import canvas from './routes/canvas.js'
 import { assertOpenApiSecrets, isOpenApiEnabled } from './services/open-api-config.js'
 import { recoverPendingOpenJobs } from './services/open-api-jobs.js'
 import { startOpenJobSyncWorker } from './services/open-api-sync.js'
@@ -98,11 +99,13 @@ const app = new Hono()
 const BODY_LIMIT_DEFAULT = 10 * 1024 * 1024
 const BODY_LIMIT_TEXT = 32 * 1024 * 1024
 const BODY_LIMIT_UPLOAD = 100 * 1024 * 1024
+const BODY_LIMIT_CANVAS = 768 * 1024
 
 /** 文件上传入口：multipart 边界开销会让“恰好 10MB 的文件”超出 10MB 上限 */
 const UPLOAD_PATH = /^\/api\/v1\/(?:upload\/|novels\/upload$|production-batch\/upload$)/
 /** 小说正文回写（PUT /novels/:id）：正文允许至 10MB，JSON 转义后体积略胀，需留余量 */
 const TEXT_PATH = /^\/api\/v1\/novels(?:\/|$)/
+const CANVAS_PATH = /^\/api\/v1\/canvas(?:\/|$)/
 
 /** 超限回包沿用项目统一 JSON 形状，前端/日志采集都能直接识别 */
 const bodyTooLarge = (c: Context) =>
@@ -111,10 +114,12 @@ const bodyTooLarge = (c: Context) =>
 const defaultBodyLimit = bodyLimit({ maxSize: BODY_LIMIT_DEFAULT, onError: bodyTooLarge })
 const textBodyLimit = bodyLimit({ maxSize: BODY_LIMIT_TEXT, onError: bodyTooLarge })
 const uploadBodyLimit = bodyLimit({ maxSize: BODY_LIMIT_UPLOAD, onError: bodyTooLarge })
+const canvasBodyLimit = bodyLimit({ maxSize: BODY_LIMIT_CANVAS, onError: bodyTooLarge })
 
 /** 按路径选上限：上传 > 小说正文 > 全局默认 */
 function pickBodyLimit(path: string) {
   if (UPLOAD_PATH.test(path)) return uploadBodyLimit
+  if (CANVAS_PATH.test(path)) return canvasBodyLimit
   if (TEXT_PATH.test(path)) return textBodyLimit
   return defaultBodyLimit
 }
@@ -191,6 +196,7 @@ api.route('/model-prices', userModelPrices)
 api.route('/admin', admin)
 api.route('/open-api', openApiKeys)
 api.route('/playground', playground)
+api.route('/canvas', canvas)
 
 // 签名媒体入口必须挂在业务 API 之前，避免被 JWT 中间件拦截（img/video 无法携带 Authorization）
 app.route('/api/v1/media', media)
@@ -204,37 +210,17 @@ app.get('/static/*', async (c) => {
   const resolved = resolveStaticFile(c.req.path)
   if (!resolved) return c.notFound()
   const { abs } = resolved
-  const contentType = applyFileResponseSecurity(c, resolved.contentType)
   let size: number
   try {
     size = (await fs.promises.stat(abs)).size
   } catch {
     return c.notFound()
   }
-  c.header('Content-Type', contentType)
-  c.header('Cache-Control', 'public, max-age=31536000, immutable')
-  c.header('Accept-Ranges', 'bytes')
-
-  const m = /^bytes=(\d*)-(\d*)$/.exec(c.req.header('Range') || '')
-  if (m && (m[1] || m[2])) {
-    let start = 0
-    let end = size - 1
-    if (m[1]) {
-      start = Number(m[1])
-      if (m[2]) end = Math.min(Number(m[2]), size - 1)
-    } else {
-      start = Math.max(0, size - Number(m[2])) // 后缀区间 bytes=-N
-    }
-    if (start > end || start >= size) {
-      c.header('Content-Range', `bytes */${size}`)
-      return c.body(null, 416)
-    }
-    c.header('Content-Range', `bytes ${start}-${end}/${size}`)
-    c.header('Content-Length', String(end - start + 1))
-    return c.body(fs.createReadStream(abs, { start, end }) as any, 206)
-  }
-  c.header('Content-Length', String(size))
-  return c.body(fs.createReadStream(abs) as any)
+  return openOutputContentResponse(
+    c,
+    { absolute: abs, size, mimeType: resolved.contentType },
+    'public, max-age=31536000, immutable',
+  )
 })
 
 // 前端生产构建产物（Nuxt static）：

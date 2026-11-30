@@ -64,15 +64,19 @@ export async function auditMiddleware(c: Context, next: Next) {
   const requestPath = c.req.path
   if (!requestPath.startsWith('/api/v1')) return next()
   const path = redactRequestPath(requestPath)
+  const canvasRequest = requestPath.startsWith('/api/v1/canvas/')
+  if (canvasRequest && (method === 'PUT' || requestPath.endsWith('/reconcile'))) return next()
 
   // 必须在下游读取 body 前克隆，否则 JSON 路由的审计正文会变成 null。
   let detailPromise: Promise<string | null> | null = null
-  let fallbackDetail: string | null = null
+  let fallbackDetail: string | null = canvasRequest ? '[canvas payload omitted]' : null
   try {
     const contentType = c.req.header('content-type') || ''
     if (contentType.includes('application/json')) {
-      const clone = c.req.raw.clone()
-      detailPromise = clone.text().then((raw) => redactDetail(raw)).catch(() => null)
+      if (!canvasRequest) {
+        const clone = c.req.raw.clone()
+        detailPromise = clone.text().then((raw) => redactDetail(raw)).catch(() => null)
+      }
     } else if (contentType.includes('multipart/form-data')) {
       fallbackDetail = '[file upload]'
     }
