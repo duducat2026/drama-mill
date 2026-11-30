@@ -14,6 +14,9 @@ jobs:
     name: 后端与前端质量门禁
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: 检出源码
         uses: actions/checkout@v4
