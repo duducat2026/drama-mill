@@ -32,7 +32,17 @@ jobs:
         run: npm --prefix backend run typecheck
       - name: 运维脚本类型检查
         run: npm --prefix backend run typecheck:scripts
+      - name: 安装系统 FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
       - name: 后端测试
+        # ffmpeg-static 的 linux 预编译包在 runner 上 libx264/aac 编码会报 error -22，测试改用系统二进制
+        env:
+          FFMPEG_BIN: /usr/bin/ffmpeg
         run: npm --prefix backend test
       - name: 300 行门禁
         run: npm --prefix backend run lint:lines

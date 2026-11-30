@@ -158,11 +158,11 @@ test('真实 FFmpeg：变速、缺音轨、直切与两种转场混合后总时�
   if (!suite.ffmpeg || !suite.ffprobe) { t.skip('ffmpeg/ffprobe 不可用'); return }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dm-u4-render-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  // 部分 CI runner 上静态二进制能过 -version 探测但 libx264 实际编码失败（error -22），先冒烟探测
+  // 部分 CI runner 上静态二进制能过 -version 探测但 libx264/aac 实际编码失败（error -22），先冒烟探测
   try {
-    await runFfmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=black:s=16x16:r=10:d=0.2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(dir, 'probe.mp4')])
+    await runFfmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x240:r=30:d=0.2', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=0.2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', path.join(dir, 'probe.mp4')])
   } catch {
-    t.skip('当前环境 libx264 编码不可用'); return
+    t.skip('当前环境 libx264/aac 编码不可用'); return
   }
   const sources = [0, 1, 2, 2].map(i => path.join(dir, `source-${i}.mp4`))
   await runFfmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x240:r=30:d=2', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', sources[0]])

@@ -51,6 +51,11 @@ E_CERT="$(escape_sed "$SSL_CERTIFICATE")"
 E_KEY="$(escape_sed "$SSL_CERTIFICATE_KEY")"
 
 mkdir -p "$OUTPUT_DIR"
+# 片段文件放 snippets 子目录：nginx.conf 的 http 上下文通配 include /etc/nginx/conf.d/*.conf，
+# 若与主配置同目录会把 server 上下文片段（location 等）二次载入到 http 上下文导致 nginx -t 失败。
+SNIPPETS_DIR="$OUTPUT_DIR/snippets"
+E_SNIPPETS="$(escape_sed "$SNIPPETS_DIR")"
+mkdir -p "$SNIPPETS_DIR"
 TMP_FILE=""
 trap 'if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; fi' EXIT
 
@@ -63,6 +68,7 @@ render_main() {
     -e "s|/opt/drama-mill|$E_ROOT|g" \
     -e "s|/var/www/drama-mill|$E_ACME|g" \
     -e "s|127\.0\.0\.1:5679|127.0.0.1:$BACKEND_PORT|g" \
+    -e "s|/etc/nginx/conf\.d/drama-mill\.common\.conf|$E_SNIPPETS/drama-mill.common.conf|g" \
     -e "s|/etc/nginx/conf.d|$E_OUTPUT|g" \
     "$ROOT/nginx/drama-mill.conf" > "$TMP_FILE"
   chmod 644 "$TMP_FILE"
@@ -71,42 +77,42 @@ render_main() {
 }
 
 render_common() {
-  TMP_FILE="$(mktemp "$OUTPUT_DIR/.drama-mill.common.conf.XXXXXX")"
+  TMP_FILE="$(mktemp "$SNIPPETS_DIR/.drama-mill.common.conf.XXXXXX")"
   if [[ "$PUBLIC_STATIC" == "true" ]]; then
     sed -e '/# PRIVATE_STATIC_INCLUDE/d' \
-      -e "s|# PUBLIC_STATIC_INCLUDE|include $E_OUTPUT/drama-mill.public-static.conf;|" \
+      -e "s|# PUBLIC_STATIC_INCLUDE|include $E_SNIPPETS/drama-mill.public-static.conf;|" \
       -e "s|/opt/drama-mill|$E_ROOT|g" \
       -e "s|127\.0\.0\.1:5679|127.0.0.1:$BACKEND_PORT|g" \
       "$ROOT/nginx/drama-mill.common.conf" > "$TMP_FILE"
   else
-    sed -e "s|# PRIVATE_STATIC_INCLUDE|include $E_OUTPUT/drama-mill.private-static.conf;|" \
+    sed -e "s|# PRIVATE_STATIC_INCLUDE|include $E_SNIPPETS/drama-mill.private-static.conf;|" \
       -e '/# PUBLIC_STATIC_INCLUDE/d' \
       -e "s|/opt/drama-mill|$E_ROOT|g" \
       -e "s|127\.0\.0\.1:5679|127.0.0.1:$BACKEND_PORT|g" \
       "$ROOT/nginx/drama-mill.common.conf" > "$TMP_FILE"
   fi
   chmod 644 "$TMP_FILE"
-  mv "$TMP_FILE" "$OUTPUT_DIR/drama-mill.common.conf"
+  mv "$TMP_FILE" "$SNIPPETS_DIR/drama-mill.common.conf"
   TMP_FILE=""
 }
 
 render_private_static() {
-  TMP_FILE="$(mktemp "$OUTPUT_DIR/.drama-mill.private-static.conf.XXXXXX")"
+  TMP_FILE="$(mktemp "$SNIPPETS_DIR/.drama-mill.private-static.conf.XXXXXX")"
   sed -e "s|127\.0\.0\.1:5679|127.0.0.1:$BACKEND_PORT|g" \
     "$ROOT/nginx/drama-mill.private-static.conf" > "$TMP_FILE"
   chmod 644 "$TMP_FILE"
-  mv "$TMP_FILE" "$OUTPUT_DIR/drama-mill.private-static.conf"
+  mv "$TMP_FILE" "$SNIPPETS_DIR/drama-mill.private-static.conf"
   TMP_FILE=""
 }
 
 render_main
 render_common
 if [[ "$PUBLIC_STATIC" == "true" ]]; then
-  TMP_FILE="$(mktemp "$OUTPUT_DIR/.drama-mill.public-static.conf.XXXXXX")"
+  TMP_FILE="$(mktemp "$SNIPPETS_DIR/.drama-mill.public-static.conf.XXXXXX")"
   sed -e "s|/opt/drama-mill|$E_ROOT|g" \
     "$ROOT/nginx/drama-mill.public-static.conf" > "$TMP_FILE"
   chmod 644 "$TMP_FILE"
-  mv "$TMP_FILE" "$OUTPUT_DIR/drama-mill.public-static.conf"
+  mv "$TMP_FILE" "$SNIPPETS_DIR/drama-mill.public-static.conf"
   TMP_FILE=""
 else
   render_private_static
