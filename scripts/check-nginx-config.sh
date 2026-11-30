@@ -32,7 +32,8 @@ render() {
   local output="$WORK_DIR/$variant"
   local public_static=false
   local workspaces_enabled=true
-  mkdir -p "$output/conf" "$output/acme" "$WORK_DIR/certs"
+  # snippets 必须宿主端先建：否则由容器内 root 创建，trap 清理时宿主用户无法删除其中文件。
+  mkdir -p "$output/conf" "$output/conf/snippets" "$output/acme" "$WORK_DIR/certs"
   if [[ "$variant" == "public" ]]; then
     public_static=true
     workspaces_enabled=false
