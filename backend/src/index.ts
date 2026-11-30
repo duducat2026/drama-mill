@@ -223,6 +223,10 @@ app.get('/static/*', async (c) => {
   )
 })
 
+// 磁盘监测由宿主 disk-monitor.sh 经 nginx 提供，平台无此业务路由：
+// 显式 404，与 nginx `location = /disk_status` 对齐，避免 Node 直连时被 SPA 兜底成 200。
+app.get('/disk_status', (c) => c.json({ code: 404, message: 'Not found' }, 404))
+
 // 前端生产构建产物（Nuxt static）：
 // "/" 精确回 index.html（预渲染页，SSR 数据里带 path="/")；
 // 其余路径回 200.html 做 SPA fallback（serverRendered=false，无 path 字段），
