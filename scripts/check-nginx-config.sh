@@ -16,6 +16,8 @@ for command in docker openssl curl cmp; do
 done
 
 WORK_DIR="$(mktemp -d)"
+# openssl req 早于 render() 执行，证书目录必须先建，否则 set -e 下静默退出。
+mkdir -p "$WORK_DIR/certs"
 NGINX_NAME="drama-mill-nginx-smoke"
 cleanup() {
   if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$NGINX_NAME"; then
@@ -56,7 +58,7 @@ render() {
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   -keyout "$WORK_DIR/certs/privkey.pem" \
   -out "$WORK_DIR/certs/fullchain.pem" \
-  -subj '/CN=drama.example.com' >/dev/null 2>&1
+  -subj '/CN=drama.example.com' >/dev/null
 
 if [[ "$MODE" == "check" ]]; then
   render private
