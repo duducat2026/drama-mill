@@ -7,7 +7,7 @@
 /** archiver 流式打包；大视频不读入内存，临时 ZIP 在响应结束后由路由回收。 */
 import fs from 'node:fs'
 import path from 'node:path'
-import archiver from 'archiver'
+import { ZipArchive } from 'archiver'
 import { getStorageRoot } from '../utils/storage.js'
 import type { JianyingDraftBundle } from './jianying-draft.js'
 
@@ -28,7 +28,7 @@ export async function createJianyingZip(
 
   try {
     const output = fs.createWriteStream(zipPath)
-    const archive = archiver('zip', { zlib: { level: 6 } })
+    const archive = new ZipArchive({ zlib: { level: 6 } })
     await new Promise<void>((resolve, reject) => {
       let settled = false
       const fail = (err: Error) => {
