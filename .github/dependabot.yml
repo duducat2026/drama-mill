@@ -41,3 +41,7 @@ updates:
       time: '09:00'
       timezone: Asia/Shanghai
     open-pull-requests-limit: 5
+    ignore:
+      # 运行时约定 Node 22（见 .nvmrc/.node-version），基镜像不做跨大版本跳跃
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
