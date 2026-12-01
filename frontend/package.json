@@ -20,16 +20,16 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test 'tests/*.test.mjs'"
   },
   "dependencies": {
-    "@nuxtjs/i18n": "^9.5.6",
-    "lucide-vue-next": "^0.511.0",
-    "nuxt": "^3.17.5",
+    "@nuxtjs/i18n": "^10.7.0",
+    "lucide-vue-next": "^1.0.0",
+    "nuxt": "^4.7.0",
     "vue": "^3.5.13",
-    "vue-router": "^4.5.1",
-    "vue-sonner": "^1.2.4"
+    "vue-router": "^5.5.3",
+    "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
-    "@types/node": "^26.4.0",
-    "typescript": "^5.8.3"
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   },
   "allowScripts": {
     "esbuild@0.27.4": true,
