@@ -37,4 +37,4 @@
 .no-foot button:disabled { opacity: .35; cursor: not-allowed; }
 .no-spin { animation: no-spin .9s linear infinite; }
 @keyframes no-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: { .no-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .no-spin { animation: none; } }
