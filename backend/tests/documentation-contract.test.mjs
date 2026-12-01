@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -16,9 +17,6 @@ const publicDocs = [
   'docs/configuration.md',
   'docs/deployment.md',
   'docs/repo-wiki.md',
-  'docs/安全审查报告-drama-mill-2026-11-18.md',
-  'docs/安全审查报告-drama-mill-2026-11-19.md',
-  'docs/安全修复确认清单-drama-mill-2026-11-19.md',
   '.github/PULL_REQUEST_TEMPLATE.md',
 ]
 
@@ -87,11 +85,15 @@ test('配置文档覆盖条件密钥、数据库优先级和轮换影响', () =>
   assert.ok(configuration.includes('必须重新录入'))
 })
 
-test('历史安全报告明确标注为快照', () => {
-  for (const relative of publicDocs.filter((item) => item.includes('安全'))) {
-    assert.ok(read(relative).includes('历史快照'), `${relative} 缺少历史快照声明`)
-    assert.ok(read(relative).includes('[repo-wiki.md](repo-wiki.md)'))
+test('公开文档不含内部安全审查报告', () => {
+  for (const relative of publicDocs) {
+    assert.ok(!relative.includes('安全审查') && !relative.includes('安全修复确认'), `${relative} 不应为公开文档`)
   }
+  // 发布集以 git 追踪为准：本地允许留存未追踪的内部报告，但绝不允许入库
+  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'docs/'], { cwd: root })
+    .toString('utf8').split('\0').filter(Boolean)
+    .filter((name) => name.includes('安全审查') || name.includes('安全修复确认'))
+  assert.deepEqual(tracked, [], `git 追踪集仍包含内部安全报告：${tracked.join(', ')}`)
 })
 
 test('Nginx 默认媒体回源且兼容 Docker 前端产物', () => {
