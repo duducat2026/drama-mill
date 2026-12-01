@@ -36,6 +36,20 @@ The first build may take several minutes. When the logs report `status: "ready"`
 
 The initialization script generates random database passwords, JWT and media-signing secrets, writes a root `.env` with mode `600`, and refuses to overwrite an existing file. App and MySQL ports bind to `127.0.0.1` by default.
 
+### No Build Needed: Pull the GHCR Image
+
+CI publishes multi-arch images (`linux/amd64` and `linux/arm64`); the host needs neither Node.js nor a local build. Use it with the bundled Compose file (the image replaces the app service; MySQL still comes from Compose):
+
+```bash
+bash scripts/init-docker-env.sh
+docker pull ghcr.io/duducat2026/drama-mill:v1.0.0
+echo 'DRAMA_MILL_IMAGE=ghcr.io/duducat2026/drama-mill:v1.0.0' >> .env
+docker compose up -d
+docker compose logs -f drama-mill
+```
+
+Compose skips rebuilding when the image already exists locally. The image contains the app only — no database or user data; see the [deployment guide](docs/deployment.md) for details.
+
 ### First Login
 
 When accounts are first created, startup logs show one-time random passwords:

@@ -36,6 +36,20 @@ docker compose logs -f drama-mill
 
 初始化脚本会生成随机数据库口令、JWT 与媒体签名密钥，写入权限为 `600` 的根目录 `.env`，并拒绝覆盖已有配置。Compose 的应用与 MySQL 端口默认只绑定 `127.0.0.1`。
 
+### 免构建：直接拉取 GHCR 镜像
+
+CI 已发布 `linux/amd64` 与 `linux/arm64` 多架构镜像，宿主无需 Node.js，也无需本地构建。配合仓库自带的 Compose 使用（镜像替换应用服务，MySQL 仍由 Compose 提供）：
+
+```bash
+bash scripts/init-docker-env.sh
+docker pull ghcr.io/duducat2026/drama-mill:v1.0.0
+echo 'DRAMA_MILL_IMAGE=ghcr.io/duducat2026/drama-mill:v1.0.0' >> .env
+docker compose up -d
+docker compose logs -f drama-mill
+```
+
+本地已存在该镜像时 Compose 不会重新构建。镜像仅含应用本身，不含数据库与用户数据；详细用法见[部署指南](docs/deployment.md)。
+
 ### 首次登录
 
 首次实际创建账号时，启动日志会显示一次性随机口令：

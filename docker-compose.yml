@@ -9,7 +9,7 @@ services:
         NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}"
         NODE_DISTURL: "${NODE_DISTURL:-https://nodejs.org/dist}"
         FFMPEG_BINARIES_URL: "${FFMPEG_BINARIES_URL:-https://github.com/eugeneware/ffmpeg-static/releases/download}"
-    image: drama-mill:local
+    image: ${DRAMA_MILL_IMAGE:-drama-mill:local}
     restart: unless-stopped
     init: true
     user: "${HOST_UID:?请配置 HOST_UID}:${HOST_GID:?请配置 HOST_GID}"

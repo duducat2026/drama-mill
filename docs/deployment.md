@@ -44,6 +44,23 @@ docker compose logs -f drama-mill
 
 不要在 root 下运行初始化脚本。若必须由其他用户运行容器，应手动调整 `.env` 中的 UID/GID，并确保 `data` 和 `backend/workspace` 可写。
 
+### 使用 GHCR 预构建镜像（免构建）
+
+官方镜像发布在 `ghcr.io/duducat2026/drama-mill`，提供 `linux/amd64` 与 `linux/arm64`，标签与 Git tag 一致（如 `v1.0.0`，稳定版附带 `latest`）：
+
+```bash
+docker pull ghcr.io/duducat2026/drama-mill:v1.0.0
+echo 'DRAMA_MILL_IMAGE=ghcr.io/duducat2026/drama-mill:v1.0.0' >> .env
+docker compose up -d
+```
+
+注意：
+
+- 镜像仅含应用，不含数据库；MySQL 仍由 Compose 的 `mysql` 服务或外部实例提供，`.env` 的密钥与 `DATABASE_URL` 要求与源码部署完全相同。
+- 本地已存在该镜像时 `docker compose up -d` 不会重新构建；未拉取且镜像名不在本地时 Compose 会以该名字本地构建，因此务必先执行 `docker pull`。
+- 升级时显式改 `DRAMA_MILL_IMAGE` 为新 tag 并重新 pull，不要依赖 `latest` 滚动；回滚即改回旧 tag。
+- 未设置 `DRAMA_MILL_IMAGE` 时仍为默认的本地构建（`drama-mill:local`），两种模式的数据与备份格式互通。
+
 ### 验证
 
 ```bash
