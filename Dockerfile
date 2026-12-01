@@ -3,7 +3,7 @@
 # NODE_DISTURL 与 FFMPEG_BINARIES_URL 构建参数。
 
 # ---------- 阶段 1：前端静态产物 ----------
-FROM node:22.13.0-slim AS web
+FROM node:22.23.5-slim AS web
 
 ARG NPM_REGISTRY=https://registry.npmjs.org
 ENV npm_config_registry=${NPM_REGISTRY}
@@ -15,7 +15,7 @@ COPY frontend/ ./
 RUN npm run generate
 
 # ---------- 阶段 2：后端生产依赖（含原生模块编译） ----------
-FROM node:22.13.0-slim AS native
+FROM node:22.23.5-slim AS native
 
 ARG APT_MIRROR=
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -42,7 +42,7 @@ RUN npm ci --omit=dev --ignore-scripts \
  && npm rebuild sharp ffmpeg-static ffprobe-static
 
 # ---------- 阶段 3：运行时 ----------
-FROM node:22.13.0-slim
+FROM node:22.23.5-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk \
