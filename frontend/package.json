@@ -20,11 +20,11 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test 'tests/*.test.mjs'"
   },
   "dependencies": {
-    "@nuxtjs/i18n": "^10.7.0",
+    "@nuxtjs/i18n": "^10.8.0",
     "lucide-vue-next": "^1.0.0",
-    "nuxt": "^4.7.0",
-    "vue": "^3.5.13",
-    "vue-router": "^5.5.3",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1",
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
