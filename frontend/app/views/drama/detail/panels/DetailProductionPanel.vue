@@ -29,10 +29,10 @@
           <span class="prod-legend-idx">{{ i + 1 }}</span>{{ prodStepLabel(s) }}
         </span>
       </div>
-      <!-- 一行 4 集：每集一张卡片（集号 + 六段进度条 + 当前阶段摘要） -->
+      <!-- 一行 4 集：每集一张卡片（集号 + 六段进度条 + 当前阶段摘要）；默认限窗 12 集，可展开全部 -->
       <div class="prod-eps">
         <div
-          v-for="ep in production.episodes"
+          v-for="ep in visibleProdEpisodes"
           :key="ep.episode_id"
           :class="['prod-ep-cell', { current: ep.episode_id === production.current_episode_id }]"
         >
@@ -60,6 +60,11 @@
           <div class="prod-ep-summary">{{ epStepSummary(ep) }}</div>
         </div>
       </div>
+      <div v-if="production.episodes.length > PROD_WINDOW" class="prod-expand-row">
+        <button class="btn btn-sm" type="button" @click="prodExpanded = !prodExpanded">
+          {{ prodExpanded ? '收起' : `展开全部 ${production.episodes.length} 集` }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -70,7 +75,8 @@ import { Loader2 } from 'lucide-vue-next'
 // vm = useDetailProduction(dramaId) 的返回；解构为同名局部量以保模板绑定与拆分前逐字一致
 const props = defineProps({ vm: { type: Object, required: true } })
 const {
-  production, PROD_MATRIX_KEYS, idleProd, prodStatusLabel, prodStepLabel,
+  production, PROD_MATRIX_KEYS, PROD_WINDOW, prodExpanded, visibleProdEpisodes,
+  idleProd, prodStatusLabel, prodStepLabel,
   epStepStatus, stepCountText, epStepSummary, goEpisodeWorkbench,
   doPauseProduction, doResumeProduction, doStartProduction,
 } = props.vm

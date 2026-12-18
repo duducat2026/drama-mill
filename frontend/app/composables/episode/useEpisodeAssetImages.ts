@@ -9,7 +9,6 @@ export function useEpisodeAssetImages(wb: any) {
   const sleepVisible = (...args: any[]) => wb.sleepVisible(...args)
   const refreshAssets = (...args: any[]) => wb.refreshAssets(...args)
   const sleep = (...args: any[]) => wb.sleep(...args)
-  const refresh = (...args: any[]) => wb.refresh(...args)
   const failedCharImages = wb.failedCharImages
   const isPendingCharImage = (...args: any[]) => wb.isPendingCharImage(...args)
   const pendingCharImageIds = wb.pendingCharImageIds
@@ -90,7 +89,7 @@ function startBatchImages(call, ids, pendingRef, failedRef, attempts = 144) {
       failedRef.value = next
       toast.error(`${missed.length} 个资产提交失败，请点击重试`)
     }
-    await refresh()
+    await refreshAssets()
     watchImageTasks(items.map(it => [it.asset_id, it.task_id]), pendingRef, failedRef, attempts)
   }).catch(e => {
     pendingRef.value = pendingRef.value.filter(x => !ids.includes(x))
@@ -113,7 +112,7 @@ async function genCharImg(id) {
     }
     const res = await characterAPI.generateImage(id, epId.value, bareModelName(imageModel.value) || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('角色图片生成中')
-    await refresh()
+    await refreshAssets()
     if (res?.image_generation_id) {
       watchImageTasks([[id, res.image_generation_id]], pendingCharImageIds, failedCharImages)
     } else {
@@ -151,7 +150,7 @@ async function genSceneImg(id) {
     }
     const res = await sceneAPI.generateImage(id, epId.value, bareModelName(imageModel.value) || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('场景图片生成中')
-    await refresh()
+    await refreshAssets()
     if (res?.image_generation_id) {
       watchImageTasks([[id, res.image_generation_id]], pendingSceneImageIds, failedSceneImages)
     } else {
@@ -183,7 +182,7 @@ async function genPropImg(id) {
     }
     const res = await propAPI.generateImage(id, epId.value, bareModelName(imageModel.value) || undefined, ownerConfigId(imageModelOptions.value, imageModel.value), chatModelOverride(), chatConfigId())
     toast.success('道具图片生成中')
-    await refresh()
+    await refreshAssets()
     if (res?.image_generation_id) {
       watchImageTasks([[id, res.image_generation_id]], pendingPropImageIds, failedPropImages)
     } else {

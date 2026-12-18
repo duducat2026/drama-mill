@@ -109,46 +109,52 @@ test('Model Router 网关模板：三类齐全 + Base URL 只填站点根 + 模�
   assert.match(providerPresetBlock('video'), /t2v\/i2v\/r2v 三种模式的素材要求互斥/)
 })
 
-test('百炼 Token Plan 模板：只开放文本与视频 + 文本走 compatible-mode、视频走站点根', () => {
-  for (const type of ['text', 'video']) {
+test('百炼 Token Plan 模板：文本/图片/视频三类齐全 + 文本走 compatible-mode、图片/视频走站点根', () => {
+  for (const type of ['text', 'image', 'video']) {
     const block = providerPresetBlock(type)
     assert.match(block, /'token-plan': \{/)
     assert.match(block, /hint: `?\$?\{?TOKEN_PLAN_HINT/)
   }
-  // 图片服务不开放套餐（套餐图片端点仅支持同步，异步 text2image 实测 403）：模板里不得出现 token-plan
-  assert.doesNotMatch(providerPresetBlock('image'), /token-plan/)
-  // 套餐站点根：文本模板带 /compatible-mode/v1，视频只到站点根（后端补 /api/v1）
+  // 个人版图片回归（2026-12 实测）：同步多模态端点可用，异步 text2image 回 InvalidParameter；模板必须提供 token-plan 图片预设
+  assert.match(providerPresetBlock('image'), /'token-plan': \{/)
+  assert.match(providerPresetBlock('image'), /图片走同步多模态端点（套餐不支持异步 text2image）/)
+  // 套餐站点根：文本模板带 /compatible-mode/v1，图片/视频只到站点根（后端补 /api/v1）
   assert.match(providerPresetBlock('text'), /baseUrl: 'https:\/\/token-plan\.cn-beijing\.maas\.aliyuncs\.com\/compatible-mode\/v1'/)
+  assert.match(providerPresetBlock('image'), /baseUrl: 'https:\/\/token-plan\.cn-beijing\.maas\.aliyuncs\.com'/)
   assert.match(providerPresetBlock('video'), /baseUrl: 'https:\/\/token-plan\.cn-beijing\.maas\.aliyuncs\.com'/)
   // 套餐 Key 与按量付费 Key / Base URL 完全隔离，混用最常见，提示里必须说清
   assert.match(settingsPage, /const TOKEN_PLAN_HINT = 'Token Plan 套餐 Key 以 sk-sp- 开头/)
   assert.match(settingsPage, /与按量付费的 sk- Key \/ dashscope\.aliyuncs\.com 混用会 401\/403/)
-  assert.match(settingsPage, /套餐不提供图片服务，生图请用按量付费百炼/)
+  assert.match(settingsPage, /个人版已开放图片（同步多模态端点）与视频（happywan 单次最长 45 秒）/)
   assert.match(settingsPage, /const providers = \[[^\]]*'token-plan', 'model-router'\]/)
-  // 服务商下拉按服务类型过滤，镜像后端 officialProviders 白名单
+  // 服务商下拉按服务类型过滤，镜像后端 officialProviders 白名单（图片已含 token-plan）
   assert.match(settingsPage, /const providersByType = \{/)
-  assert.match(settingsPage, /image: \['gemini', 'openai', 'volcengine', 'dashscope', 'model-router'\]/)
+  assert.match(settingsPage, /image: \['gemini', 'openai', 'volcengine', 'dashscope', 'token-plan', 'model-router'\]/)
   assert.match(settingsPage, /const providerSelectOptions = computed\(\(\) => \(providersByType\[cfgServiceType\.value\] \|\| providers\)/)
-  // 套餐内推荐模型：文本 qwen3.8-flash、视频 wan3.0-video + happyhorse 三模式
+  // 套餐内推荐模型：文本 qwen3.8-flash、图片 wan2.7-image 系 + qwen-image-3.0-pro、视频 happywan 首位 + wan3.0-video + happyhorse 三模式
   assert.match(providerPresetBlock('text'), /'qwen3\.8-flash'/)
-  assert.match(providerPresetBlock('video'), /'wan3\.0-video'/)
+  assert.match(providerPresetBlock('image'), /'wan2\.7-image'/)
+  assert.match(providerPresetBlock('image'), /'wan2\.7-image-pro'/)
+  assert.match(providerPresetBlock('image'), /'qwen-image-3\.0-pro'/)
+  assert.match(providerPresetBlock('video'), /models: \['happywan', 'wan3\.0-video'/)
   assert.match(providerPresetBlock('video'), /'happyhorse-1\.1-t2v'/)
   assert.match(providerPresetBlock('video'), /'happyhorse-1\.1-i2v'/)
   assert.match(providerPresetBlock('video'), /'happyhorse-1\.1-r2v'/)
-  // 套餐未收录的模型（wan2.7-t2v / wan2.7-i2v）回 404 Model not exist，提示里给出替代
+  // 套餐未收录的模型（wan2.7-t2v / wan2.7-i2v）回 404 Model not exist；happywan 单次 2-45 秒、分镜时长按能力钳制
   assert.match(settingsPage, /const TOKEN_PLAN_MODEL_HINT = ' 套餐未收录的模型会回 404 Model not exist/)
+  assert.match(settingsPage, /happywan 为全能参考模型（文生\/图生\/参考生视频统一），单次生成 2-45 秒，分镜生成时长会按模型能力自动钳制/)
   assert.match(providerPresetBlock('video'), /\$\{TOKEN_PLAN_HINT\}\$\{TOKEN_PLAN_MODEL_HINT\}/)
 })
 
-test('服务商下拉与模板按服务类型过滤：图片侧选不到百炼 Token Plan', () => {
-  // 下拉必须是按类型的：否则图片页仍能选 token-plan，保存时吃后端 400 Unsupported service_type/provider
+test('服务商下拉与模板按服务类型过滤：图片侧可选百炼 Token Plan（图片回归）', () => {
+  // 下拉必须是按类型的：图片白名单已含 token-plan（同步多模态端点），minimax 只有视频仍须排除
   const image = mountConfigLogic({ type: 'image' })
   const imageProviders = image.providerSelectOptions.value.map(o => o.value)
-  assert.ok(!imageProviders.includes('token-plan'), '图片下拉不应出现 token-plan')
+  assert.ok(imageProviders.includes('token-plan'), '图片下拉应出现 token-plan（个人版图片已开放）')
   assert.ok(!imageProviders.includes('minimax'), '图片下拉不应出现只有视频的 minimax')
   // 过滤不能误伤：白名单内的 volcengine 虽无图片模板，仍须可选
   assert.ok(imageProviders.includes('dashscope') && imageProviders.includes('volcengine'))
-  assert.ok(!image.presetsByType('image').some(p => p.provider === 'token-plan'))
+  assert.ok(image.presetsByType('image').some(p => p.provider === 'token-plan'))
 
   const video = mountConfigLogic({ type: 'video' })
   const videoProviders = video.providerSelectOptions.value.map(o => o.value)

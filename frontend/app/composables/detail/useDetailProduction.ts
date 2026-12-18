@@ -70,6 +70,22 @@ export function useDetailProduction(dramaId: number) {
   }
   function goEpisodeWorkbench(num: number) { navigateTo(`/drama/${dramaId}/episode/${num}`) }
 
+  // 矩阵限窗：默认只渲染前 12 集单元格（轮询重渲染范围随之受限），可手动展开全部
+  const PROD_WINDOW = 12
+  const prodExpanded = ref(false)
+  const visibleProdEpisodes = computed(() => {
+    const eps = production.value?.episodes || []
+    if (prodExpanded.value || eps.length <= PROD_WINDOW) return eps
+    const win = eps.slice(0, PROD_WINDOW)
+    // running 时当前集若不在窗口内，自动纳入显示（进度可见性优先）
+    const curId = production.value?.current_episode_id
+    if (production.value?.status === 'running' && curId && !win.some((ep: any) => ep.episode_id === curId)) {
+      const cur = eps.find((ep: any) => ep.episode_id === curId)
+      if (cur) win.push(cur)
+    }
+    return win
+  })
+
   async function loadProduction() {
     try {
       production.value = await productionAPI.status(dramaId)
@@ -116,6 +132,9 @@ export function useDetailProduction(dramaId: number) {
   return {
     production,
     PROD_MATRIX_KEYS,
+    PROD_WINDOW,
+    prodExpanded,
+    visibleProdEpisodes,
     idleProd,
     prodStatusLabel,
     prodStepLabel,

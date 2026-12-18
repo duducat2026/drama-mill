@@ -169,6 +169,7 @@ const props = defineProps({
   defaultAspectRatio: { type: String, default: '16:9' },
 })
 const emit = defineEmits(['changed', 'storyboards-changed'])
+const { t } = useI18n()
 const epId = computed(() => props.epId)
 const targetLang = computed(() => props.targetLang as LanguageCode)
 const storyboards = computed(() => props.storyboards)

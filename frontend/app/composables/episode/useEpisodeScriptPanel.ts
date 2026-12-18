@@ -13,7 +13,7 @@ export function useEpisodeScriptPanel(wb: any) {
   const dramaId = wb.dramaId
   const chatModelOverride = (...args: any[]) => wb.chatModelOverride(...args)
   const chatConfigId = (...args: any[]) => wb.chatConfigId(...args)
-  const refresh = (...args: any[]) => wb.refresh(...args)
+  const refreshEpisodeBody = (...args: any[]) => wb.refreshEpisodeBody(...args)
   const rawContent = wb.rawContent
   const panel = wb.panel
   const prodTab = wb.prodTab
@@ -65,7 +65,7 @@ function pollRewriteStatus(attempts = 360) {
       const st = await rewriterAPI.status(epId.value)
       if (st && (st.status === 'done' || st.status === 'failed')) {
         rewriteRunning.value = false
-        await refresh()
+        await refreshEpisodeBody()
         if (st.status === 'done') { rewriteError.value = null; toast.success('剧本改写完成') }
         else { rewriteError.value = st.error || '剧本改写失败'; toast.error(rewriteError.value) }
         return

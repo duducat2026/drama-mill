@@ -16,8 +16,8 @@
       >{{ t.label }}</button>
     </div>
 
-    <!-- 全部素材为空 -->
-    <div v-if="!materials.length" class="empty-state">
+    <!-- 全部素材为空（首次加载完成后再判断，避免懒加载期间闪空态） -->
+    <div v-if="assetsLoaded && !assetLoading && !materials.length" class="empty-state">
       <div class="empty-icon">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
@@ -29,7 +29,7 @@
 
     <div v-else-if="materials.length" class="asset-groups">
       <template v-for="g in assetGroups" :key="g.kindKey">
-        <template v-if="g.items.length">
+        <template v-if="g.total">
           <div v-if="assetTab === 'all'" class="asset-group-head" :class="tagClass(g.kindKey)">
             <span class="group-icon">
               <svg v-if="g.kindKey === 'character'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -37,11 +37,11 @@
               <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.27 6.96 12 12l8.73-5.04M12 22.08V12"/></svg>
             </span>
             <span class="group-label">{{ g.label }}</span>
-            <span class="group-count">{{ g.items.length }}</span>
+            <span class="group-count">{{ g.total }}</span>
           </div>
 
           <!-- 角色：横向布局卡片（头像 + 样貌/妆造 + 三视图提示词） -->
-          <div v-if="g.kindKey === 'character'" class="character-asset-grid">
+          <div v-if="g.kindKey === 'character'" v-show="g.items.length" class="character-asset-grid">
             <article
               v-for="m in g.items"
               :key="'character-' + m.id"
@@ -94,7 +94,7 @@
           </div>
 
           <!-- 场景 / 道具：竖向布局卡片（封面 + 描述/光影/类型 + 最终提示词 + 底部状态） -->
-          <div v-else class="asset-grid">
+          <div v-else v-show="g.items.length" class="asset-grid">
             <div
               v-for="m in g.items"
               :key="g.kindKey + '-' + m.id"
@@ -147,11 +147,18 @@
               </div>
             </div>
           </div>
+
+          <!-- 分区独立分页（每页 24 条，仅该类翻页） -->
+          <div v-if="g.total_pages > 1" class="list-pager">
+            <button class="btn btn-sm" :disabled="g.page <= 1" @click="gotoAssetPage(g.kindKey, g.page - 1)">上一页</button>
+            <span class="pager-info">第 {{ g.page }} / {{ g.total_pages }} 页 · 共 {{ g.total }} 个</span>
+            <button class="btn btn-sm" :disabled="g.page >= g.total_pages" @click="gotoAssetPage(g.kindKey, g.page + 1)">下一页</button>
+          </div>
         </template>
       </template>
 
       <!-- 筛选某一类但该类暂无素材 -->
-      <div v-if="assetTab !== 'all' && !visibleAssets.length" class="empty-state">
+      <div v-if="assetTab !== 'all' && !visibleAssets.length && assetsLoaded && !assetLoading" class="empty-state">
         <div class="empty-icon">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
@@ -188,6 +195,7 @@ const props = defineProps({ vm: { type: Object, required: true } })
 const {
   assetTab, assetViewer, assetTabs, matHasImage, assetSrc, matDesc, tagClass, tabLabel,
   visibleAssets, assetTotal, assetGroups, materials, isPending, isUploading,
+  assetLoading, assetsLoaded, gotoAssetPage,
   generateMaterial, uploadMaterial, openAssetViewer, closeAssetViewer, fmtDate, openEdit,
 } = props.vm
 </script>

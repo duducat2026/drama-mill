@@ -27,10 +27,10 @@ export function useEpisodeVideoTasks(wb: any) {
   const videoRefAudioUrls = wb.videoRefAudioUrls
   const failedVideoMessages = wb.failedVideoMessages
   const pendingVideoIds = wb.pendingVideoIds
-  const refresh = (...args: any[]) => wb.refresh(...args)
   const watchAsyncResult = (...args: any[]) => wb.watchAsyncResult(...args)
   const sleepVisible = (...args: any[]) => wb.sleepVisible(...args)
   const refreshStoryboardsOnly = (...args: any[]) => wb.refreshStoryboardsOnly(...args)
+  const ensureSbFull = (...args: any[]) => wb.ensureSbFull(...args)
   const getVideoUrl = (...args: any[]) => wb.getVideoUrl(...args)
 
 function videoTaskState(sb) {
@@ -83,6 +83,8 @@ const selectedVideoTaskNumber = computed(() => {
 // ===== 下载文件命名：剧名-第X集-分镜N（分镜视频）、剧名-第X集-本集标题（成片）=====
 // 静态资源与页面同源（nginx 直连磁盘），a[download] 即可指定文件名，无需后端下载端点
 async function genVid(sb) {
+  // 列表轻行无 video_prompt，提交前先补齐全量行（resolveVideoPromptRefs 依赖）
+  await ensureSbFull(sb)
   const referenceImages = getShotReferenceImages(sb)
   const params = {
     storyboard_id: sb.id,
@@ -111,7 +113,7 @@ async function genVid(sb) {
     if (!isPendingVideo(sb.id)) pendingVideoIds.value.push(sb.id)
     const generation = await taskAPI.generate({ type: 'video', ...params })
     toast.success('视频生成中')
-    await refresh()
+    await refreshStoryboardsOnly()
     pollVideoGeneration(generation?.id, sb.id)
   } catch (e) {
     pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== sb.id)
@@ -138,18 +140,18 @@ async function pollVideoGeneration(generationId, storyboardId) {
     try {
       const res = await taskAPI.get(generationId)
       const status = res?.status || ''
-      // 进行中只轻量同步分镜/任务；仅终态才全量刷新，避免每 4s 拉一次项目树+统计接口
+      // 进行中/终态都只轻量同步分镜/任务，避免每次拉项目树+正文+统计接口
       if (status === lastStatus) continue
       lastStatus = status
       if (status === 'completed') {
-        await refresh()
+        await refreshStoryboardsOnly()
         pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== storyboardId)
         delete failedVideoMessages.value[storyboardId]
         toast.success('视频生成完成')
         return
       }
       if (status === 'failed') {
-        await refresh()
+        await refreshStoryboardsOnly()
         pendingVideoIds.value = pendingVideoIds.value.filter(item => item !== storyboardId)
         failedVideoMessages.value = {
           ...failedVideoMessages.value,

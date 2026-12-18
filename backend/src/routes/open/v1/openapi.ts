@@ -76,7 +76,7 @@ const videoSubmit = {
   required: ['client_token', 'prompt'],
   properties: {
     ...commonProperties,
-    duration: { type: 'integer', minimum: 1, maximum: 30, default: 5 },
+    duration: { type: 'integer', minimum: 1, maximum: 45, default: 5 },
     aspect_ratio: { type: 'string', enum: ['16:9', '9:16', '1:1', '4:3', '3:4'], default: '16:9' },
     resolution: { type: 'string', enum: ['480p', '720p', '1080p', '2K'], default: '720p' },
     generate_audio: { type: 'boolean', default: true },

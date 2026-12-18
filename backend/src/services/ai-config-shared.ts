@@ -32,7 +32,7 @@ export function parseConfigQpm(settingsRaw: string | null | undefined): number |
 
 export const officialProviders: Record<ServiceType, readonly string[]> = {
   text: ['openai', 'gemini', 'volcengine', 'dashscope', 'token-plan', 'model-router'],
-  image: ['openai', 'gemini', 'volcengine', 'dashscope', 'model-router'],
+  image: ['openai', 'gemini', 'volcengine', 'dashscope', 'token-plan', 'model-router'],
   video: ['volcengine', 'minimax', 'dashscope', 'token-plan', 'model-router'],
   tts: ['dashscope', 'openai', 'token-plan'],
 }

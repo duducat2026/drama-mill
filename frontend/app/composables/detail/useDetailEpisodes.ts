@@ -1,11 +1,14 @@
 /*
- * Drama Mill — 项目详情「剧集列表」逻辑（自 views/drama/detail.vue 机械拆分，逻辑逐字保留）
+ * Drama Mill — 项目详情「剧集列表」逻辑（自 views/drama/detail.vue 机械拆分）
  * AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com>
  *
  * 集的新建 / 软删 / 手动状态标记 / 分辨率切换；集卡片状态由用户手动标记，不再按剧本内容自动推算。
+ * 列表改数据库分页（每页 24）：不再随 summary 全量渲染，增删后只刷新当前页 + 首屏计数。
  */
 import { toast } from 'vue-sonner'
-import { episodeAPI } from '~/composables/useApi'
+import { dramaAPI, episodeAPI } from '~/composables/useApi'
+
+export const EP_PAGE_SIZE = 24
 
 export function useDetailEpisodes(dramaId: number, load: () => Promise<void>) {
   const addDialog = ref(false)
@@ -13,6 +16,35 @@ export function useDetailEpisodes(dramaId: number, load: () => Promise<void>) {
   const newEpisodeTitle = ref('')
   const episodeToDelete = ref<any>(null)
   const deletingEpisode = ref(false)
+
+  // 剧集列表分页状态：SQL LIMIT/OFFSET + COUNT，单页渲染量受控
+  const epItems = ref<any[]>([])
+  const epPage = ref(1)
+  const epLoading = ref(false)
+  const epPagination = ref({ page: 1, page_size: EP_PAGE_SIZE, total: 0, total_pages: 0 })
+
+  async function loadEpisodes(page = epPage.value) {
+    epLoading.value = true
+    try {
+      const res = await dramaAPI.episodes(dramaId, { page, page_size: EP_PAGE_SIZE })
+      // 删除末页唯一一集后当前页会越界：回退到最后一页重拉，避免空白列表
+      if (!res.items?.length && res.pagination.total > 0 && res.pagination.page > res.pagination.total_pages) {
+        return loadEpisodes(res.pagination.total_pages)
+      }
+      epItems.value = res.items || []
+      epPagination.value = res.pagination
+      epPage.value = res.pagination.page
+    } catch (e: any) {
+      toast.error(e.message)
+    } finally {
+      epLoading.value = false
+    }
+  }
+
+  function gotoEpPage(p: number) {
+    if (p < 1 || p > epPagination.value.total_pages) return
+    loadEpisodes(p)
+  }
 
   // 视频分辨率：创建集时固定（持久化到 episodes.resolution），集卡片上可修改
   const resolutionOptions = [
@@ -120,6 +152,12 @@ export function useDetailEpisodes(dramaId: number, load: () => Promise<void>) {
   }
 
   return {
+    epItems,
+    epPage,
+    epLoading,
+    epPagination,
+    loadEpisodes,
+    gotoEpPage,
     addDialog,
     creatingEpisode,
     newEpisodeTitle,

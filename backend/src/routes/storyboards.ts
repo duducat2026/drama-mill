@@ -28,6 +28,7 @@ import { success, created, now, badRequest } from '../utils/response.js'
 import { toSnakeCase } from '../utils/transform.js'
 import { assertEpisodeForActor, getStoryboardForActor } from '../services/project-access.js'
 import { projectActor } from '../utils/workspace-scope.js'
+import { localFileSize } from '../utils/storage.js'
 import { invalidateStoryboardTranslations } from '../services/translate-source.js'
 import { logTaskPayload, logTaskStart, logTaskSuccess } from '../utils/task-logger.js'
 
@@ -126,6 +127,18 @@ app.post('/', async (c) => {
     ...toSnakeCase(result),
     character_ids: await getStoryboardCharacterIds(result.id),
     prop_ids: await getStoryboardPropIds(result.id),
+  })
+})
+
+// GET /storyboards/:id —— 单个分镜全量行（列表轻投影后，编辑器选中时按需拉提示词等大字段）
+app.get('/:id', async (c) => {
+  const id = Number(c.req.param('id'))
+  await getStoryboardForActor(projectActor(c), id, 'view')
+  const [row] = await db.select().from(schema.storyboards).where(eq(schema.storyboards.id, id))
+  return success(c, {
+    ...toSnakeCase(row),
+    // 与列表同口径：镜头视频文件大小（字节），无视频时为 null
+    video_size: localFileSize(row.videoUrl || row.composedVideoUrl),
   })
 })
 

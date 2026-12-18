@@ -27,10 +27,13 @@ export {
   ASYNC_HEADER,
   asyncHeaders,
   isHappyHorseVideoModel,
+  isHappyWanVideoModel,
   isStreamOnlyModel,
   isWan3VideoModel,
   stripModelSymbol,
   syncHeaders,
   toDashScopeSize,
+  toHappyWanRatio,
+  toHappyWanResolution,
   toWan3Ratio,
 } from './dashscope-shared'

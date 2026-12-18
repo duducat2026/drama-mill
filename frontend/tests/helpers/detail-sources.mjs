@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 const PARTS = [
   'app/composables/detail/useDetailProduction.ts',
   'app/composables/detail/useDetailEpisodes.ts',
+  'app/composables/detail/useDetailAssetPaging.ts',
   'app/composables/detail/useDetailAssets.ts',
   'app/views/drama/detail/panels/DetailProductionPanel.vue',
   'app/views/drama/detail/panels/DetailEpisodeList.vue',

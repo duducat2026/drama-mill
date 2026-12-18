@@ -12,11 +12,11 @@ import { aiConfigAPI } from '~/composables/useApi'
 export const MODEL_ROUTER_HINT = 'Base URL 只填站点根，不要把文档里的完整端点粘进来（程序会按类型补 /v1/chat/completions、/v1/images/generations、/v1/videos/generations）；模型标识必须带 symbol/ 前缀（如 qwen/wan3.0-video），且该 Key 需已在控制台「授权管理」勾选过对应模型，否则回 403。'
 
 // 百炼 Token Plan 是坐席订阅套餐（Key 以 sk-sp- 开头），与按量付费的 Key / Base URL 完全隔离；
-// 协议族与按量付费一致，只是文本挂 /compatible-mode/v1、视频挂站点根的 /api/v1。
-// 套餐只开放文本与视频：图片端点仅支持同步（异步 text2image 实测 403），不适合批量生产链路。
-export const TOKEN_PLAN_HINT = 'Token Plan 套餐 Key 以 sk-sp- 开头，只能配套餐站点（https://token-plan.cn-beijing.maas.aliyuncs.com），与按量付费的 sk- Key / dashscope.aliyuncs.com 混用会 401/403 或误走按量计费；文本 Base URL 以 /compatible-mode/v1 结尾，视频填站点根即可（程序会补 /api/v1 端点）。套餐不提供图片服务，生图请用按量付费百炼。'
+// 协议族与按量付费一致，只是文本挂 /compatible-mode/v1、图片/视频挂站点根的 /api/v1。
+// 个人版已开放图片（同步多模态端点，异步 text2image 不可用）与视频（happywan 单次 2-45 秒）。
+export const TOKEN_PLAN_HINT = 'Token Plan 套餐 Key 以 sk-sp- 开头，只能配套餐站点（https://token-plan.cn-beijing.maas.aliyuncs.com），与按量付费的 sk- Key / dashscope.aliyuncs.com 混用会 401/403 或误走按量计费；文本 Base URL 以 /compatible-mode/v1 结尾，图片/视频填站点根即可（程序会补 /api/v1 端点）。个人版已开放图片（同步多模态端点）与视频（happywan 单次最长 45 秒）。'
 // 套餐模型清单比按量付费窄：未收录的模型一律回 404 Model not exist。
-export const TOKEN_PLAN_MODEL_HINT = ' 套餐未收录的模型会回 404 Model not exist（wan2.7-t2v / wan2.7-i2v 不在套餐内，文生/图生视频请用 happyhorse-1.1-t2v / happyhorse-1.1-i2v）。'
+export const TOKEN_PLAN_MODEL_HINT = ' 套餐未收录的模型会回 404 Model not exist（wan2.7-t2v / wan2.7-i2v 不在套餐内）；happywan 为全能参考模型（文生/图生/参考生视频统一），单次生成 2-45 秒，分镜生成时长会按模型能力自动钳制。'
 
 export const providerPresets = {
   text: {
@@ -45,6 +45,12 @@ export const providerPresets = {
     gemini: { label: 'Gemini 官方', baseUrl: 'https://generativelanguage.googleapis.com', models: ['gemini-3-pro-image', 'gemini-3.1-flash-image'] },
     openai: { label: 'OpenAI 官方', baseUrl: 'https://api.openai.com', models: ['gpt-image-2'] },
     dashscope: { label: '百炼 DashScope', baseUrl: 'https://dashscope.aliyuncs.com/api/v1', models: ['wan2.6-image', 'wan2.7-image', 'wan2.7-image-pro'] },
+    'token-plan': {
+      label: '百炼 Token Plan',
+      baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com',
+      models: ['wan2.7-image', 'wan2.7-image-pro', 'qwen-image-3.0-pro'],
+      hint: `${TOKEN_PLAN_HINT} 图片走同步多模态端点（套餐不支持异步 text2image）；qwen-image-3.0-pro 面积上限 2560x2560。`,
+    },
     'model-router': {
       label: 'Model Router 网关',
       baseUrl: 'https://model-router.edu-aliyun.com',
@@ -59,8 +65,8 @@ export const providerPresets = {
     'token-plan': {
       label: '百炼 Token Plan',
       baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com',
-      models: ['wan3.0-video', 'happyhorse-1.1-t2v', 'happyhorse-1.1-i2v', 'happyhorse-1.1-r2v'],
-      hint: `${TOKEN_PLAN_HINT}${TOKEN_PLAN_MODEL_HINT} t2v/i2v/r2v 三种模式的素材要求互斥，提交前会按任务素材形态自动换成兼容模型。`,
+      models: ['happywan', 'wan3.0-video', 'happyhorse-1.1-t2v', 'happyhorse-1.1-i2v', 'happyhorse-1.1-r2v'],
+      hint: `${TOKEN_PLAN_HINT}${TOKEN_PLAN_MODEL_HINT} happyhorse t2v/i2v/r2v 三种模式的素材要求互斥，提交前会按任务素材形态自动换成兼容模型。`,
     },
     'model-router': {
       label: 'Model Router 网关',
@@ -102,10 +108,10 @@ export function useAiConfigs() {
 
   const providers = ['gemini', 'openai', 'volcengine', 'minimax', 'dashscope', 'token-plan', 'model-router']
   // 各服务类型可选服务商：镜像后端 officialProviders 白名单，避免下拉给出后端会 400 拒绝的组合
-  // （图片侧没有 minimax 与 token-plan：MiniMax 只提供视频，百炼套餐不提供图片服务）
+  // （图片侧没有 minimax：MiniMax 只提供视频；token-plan 个人版图片已开放，走同步多模态端点）
   const providersByType = {
     text: ['gemini', 'openai', 'volcengine', 'dashscope', 'token-plan', 'model-router'],
-    image: ['gemini', 'openai', 'volcengine', 'dashscope', 'model-router'],
+    image: ['gemini', 'openai', 'volcengine', 'dashscope', 'token-plan', 'model-router'],
     video: ['volcengine', 'minimax', 'dashscope', 'token-plan', 'model-router'],
     tts: ['dashscope', 'openai', 'token-plan'],
   }

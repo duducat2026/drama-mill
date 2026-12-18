@@ -5,10 +5,10 @@
 <template>
   <div class="ep-grid">
     <div
-      v-for="(ep, i) in drama.episodes"
+      v-for="(ep, i) in epItems"
       :key="ep.id"
       :class="['card', 'ep-card', `ep-card-${epStatus(ep)}`]"
-      :style="{ animationDelay: `${i * 0.05}s` }"
+      :style="{ animationDelay: `${Math.min(i, 8) * 0.05}s` }"
       @click="navigateTo(`/drama/${drama.id}/episode/${ep.episode_number || ep.episodeNumber}`)"
     >
       <!-- 卡片顶部：编号 + 状态 + 操作 -->
@@ -89,7 +89,7 @@
     </div>
 
     <!-- Empty episode state（点击也可直接添加第一集） -->
-    <div v-if="!drama.episodes?.length" class="card ep-empty" role="button" tabindex="0" title="点击创建第一集" @click="openAddEpisode" @keydown.enter="openAddEpisode">
+    <div v-if="!epPagination.total && !epLoading" class="card ep-empty" role="button" tabindex="0" title="点击创建第一集" @click="openAddEpisode" @keydown.enter="openAddEpisode">
       <div class="ep-empty-icon">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
           <circle cx="12" cy="12" r="10"/>
@@ -101,7 +101,7 @@
     </div>
 
     <!-- 已有剧集时，列表末尾常驻「添加下一集」卡片 -->
-    <div v-else class="card ep-empty ep-add" role="button" tabindex="0" :title="`添加第 ${(drama.episodes?.length || 0) + 1} 集`" @click="openAddEpisode" @keydown.enter="openAddEpisode">
+    <div v-else-if="epPagination.total" class="card ep-empty ep-add" role="button" tabindex="0" :title="`添加第 ${(epPagination.total || 0) + 1} 集`" @click="openAddEpisode" @keydown.enter="openAddEpisode">
       <div class="ep-empty-icon">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
           <circle cx="12" cy="12" r="10"/>
@@ -109,8 +109,15 @@
           <line x1="8" y1="12" x2="16" y2="12"/>
         </svg>
       </div>
-      <p>添加第 {{ (drama.episodes?.length || 0) + 1 }} 集</p>
+      <p>添加第 {{ (epPagination.total || 0) + 1 }} 集</p>
     </div>
+  </div>
+
+  <!-- 剧集列表分页器（数据库分页，每页 24） -->
+  <div v-if="epPagination.total_pages > 1" class="list-pager">
+    <button class="btn btn-sm" :disabled="epPage <= 1" @click="gotoEpPage(epPage - 1)">上一页</button>
+    <span class="pager-info">第 {{ epPage }} / {{ epPagination.total_pages }} 页 · 共 {{ epPagination.total }} 集</span>
+    <button class="btn btn-sm" :disabled="epPage >= epPagination.total_pages" @click="gotoEpPage(epPage + 1)">下一页</button>
   </div>
 
   <div v-if="addDialog" class="overlay" @click.self="addDialog = false">
@@ -161,6 +168,7 @@ const props = defineProps({
   vm: { type: Object, required: true },
 })
 const {
+  epItems, epPage, epLoading, epPagination, gotoEpPage,
   addDialog, creatingEpisode, newEpisodeTitle, episodeToDelete, deletingEpisode,
   resolutionOptions, newEpisodeResolution, epResMenuId, epResolution, setEpisodeResolution,
   epStatusOptions, epStatusMenuId, epStatus, epStatusLabel, epStatusDotClass,

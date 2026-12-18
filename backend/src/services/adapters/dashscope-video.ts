@@ -21,6 +21,7 @@
  * - 端点: POST /api/v1/services/aigc/video-generation/video-synthesis（异步任务）
  * - 轮询: GET /api/v1/tasks/{task_id}
  * - wan3.0 系列：All-in-One 全能参考，media 数组 + ratio + resolution
+ * - happywan：全能参考与 wan3.0 同形，单次 2-45 秒，额外支持 21:9 / 4K / watermark
  * - happyhorse-1.x 系列：t2v / i2v / r2v（1-9 张），resolution + ratio + duration + watermark
  * - wan2.7 / wan2.6 系列：img_url 输入 + size 参数，2-15 秒
  */
@@ -37,11 +38,15 @@ import {
   asyncHeaders,
   formatTaskError,
   isHappyHorseVideoModel,
+  isHappyWanVideoModel,
   isWan3VideoModel,
   mapTaskStatus,
   RATIO_SIZES,
+  toHappyWanRatio,
+  toHappyWanResolution,
   toWan3Ratio,
 } from './dashscope-shared'
+import { normalizeVideoDuration } from './video-duration'
 
 export class DashScopeVideoAdapter implements VideoProviderAdapter {
   provider = 'dashscope'
@@ -69,6 +74,9 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
 
     if (isWan3VideoModel(model)) {
       return this.buildWan3Request(config, record, model, prompt)
+    }
+    if (isHappyWanVideoModel(model)) {
+      return this.buildHappyWanRequest(config, record, model, prompt)
     }
     if (isHappyHorseVideoModel(model)) {
       return this.buildHappyHorseRequest(config, record, model, prompt)
@@ -133,6 +141,22 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
       headers: this.submitHeaders(config.apiKey),
       body: { model, input, parameters },
     }
+  }
+
+  /**
+   * happywan 全能参考：media/prompt/negative_prompt/audio 与 wan3.0 完全同形，直接复用其构建；
+   * 差异只在参数面：ratio 多 21:9、resolution 多 4K（2K 就近归 4K）、水印固定关闭，
+   * duration 经 normalizeVideoDuration 按 happywan 2-45 秒钳制（分镜时长透传不被 15/30 秒截断）
+   */
+  private buildHappyWanRequest(
+    config: AIConfig, record: VideoGenerationRecord, model: string, prompt: string,
+  ): ProviderRequest {
+    const req = this.buildWan3Request(config, record, model, prompt)
+    const parameters = req.body.parameters
+    parameters.resolution = toHappyWanResolution(record.resolution)
+    parameters.ratio = toHappyWanRatio(record.aspectRatio)
+    parameters.watermark = false
+    return req
   }
 
   /**
@@ -224,11 +248,7 @@ export class DashScopeVideoAdapter implements VideoProviderAdapter {
   }
 
   private normalizeDuration(duration?: number | null, model?: string): number {
-    const parsed = Math.round(Number(duration || 5))
-    if (!Number.isFinite(parsed)) return 5
-    // wan3.0 支持 2-30 秒，happyhorse 支持 3-15 秒，wan2.7/wan2.6 支持 2-15 秒
-    const max = model && isWan3VideoModel(model) ? 30 : 15
-    const min = model && isHappyHorseVideoModel(model) ? 3 : 2
-    return Math.min(max, Math.max(min, parsed))
+    // 时长能力单一来源见 video-duration.ts：happywan 2-45 / wan3.0 2-30 / happyhorse 3-15 / 其余 2-15
+    return normalizeVideoDuration(duration, model)
   }
 }

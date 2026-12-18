@@ -83,6 +83,7 @@ const props = defineProps({
   sourceReady: { type: Boolean, required: true },
 })
 const emit = defineEmits(['changed'])
+const { t } = useI18n()
 const epId = computed(() => props.epId)
 const targetLang = computed(() => props.targetLang as LanguageCode)
 const sourceReady = computed(() => props.sourceReady)

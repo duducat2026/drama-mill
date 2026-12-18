@@ -102,9 +102,21 @@ app.get('/:id/timings', async (c) => {
 app.get('/:episode_id/storyboards', async (c) => {
   const episodeId = Number(c.req.param('episode_id'))
   await getEpisodeForActor(projectActor(c), episodeId, 'view')
-  const rows = await db.select().from(schema.storyboards)
-    .where(eq(schema.storyboards.episodeId, episodeId))
-    .orderBy(schema.storyboards.storyboardNumber)
+  // 列表轻投影：排除 image/video/bgm 提示词、合成图、参考图等 10 个大 TEXT 字段；
+  // 编辑器选中分镜时经 GET /storyboards/:id 按需拉全行
+  const sb = schema.storyboards
+  const rows = await db.select({
+    id: sb.id, episodeId: sb.episodeId, sceneId: sb.sceneId, storyboardNumber: sb.storyboardNumber,
+    title: sb.title, description: sb.description, duration: sb.duration, status: sb.status,
+    videoUrl: sb.videoUrl, composedVideoUrl: sb.composedVideoUrl, subtitleUrl: sb.subtitleUrl,
+    videoModel: sb.videoModel, composition: sb.composition, lighting: sb.lighting, promptExtend: sb.promptExtend,
+    location: sb.location, time: sb.time, shotType: sb.shotType, angle: sb.angle, movement: sb.movement,
+    result: sb.result, atmosphere: sb.atmosphere, createdAt: sb.createdAt, updatedAt: sb.updatedAt,
+    // 派生轻标记：是否已有视频提示词（前端「仅缺失」勾选用，不下发大文本本体）
+    hasVideoPrompt: sql<number>`(CASE WHEN ${sb.videoPrompt} IS NOT NULL AND ${sb.videoPrompt} <> '' THEN 1 ELSE 0 END)`,
+  }).from(sb)
+    .where(eq(sb.episodeId, episodeId))
+    .orderBy(sb.storyboardNumber)
   const sbIds = rows.map(r => r.id)
 
   const charIdsByStoryboard = new Map<number, number[]>()
@@ -143,6 +155,7 @@ app.get('/:episode_id/storyboards', async (c) => {
     ...toSnakeCase(row),
     // 镜头视频文件大小（字节），前端格式化展示；无视频时为 null
     video_size: localFileSize(row.videoUrl || row.composedVideoUrl),
+    has_video_prompt: !!row.hasVideoPrompt,
     character_ids: charIdsByStoryboard.get(row.id) || [],
     prop_ids: propIdsByStoryboard.get(row.id) || [],
     // 视频生成尝试次数（含失败重试）；无任务记录时为 0

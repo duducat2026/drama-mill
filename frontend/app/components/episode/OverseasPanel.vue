@@ -136,6 +136,10 @@ watch(epId, () => {
   overview.value = null
   loadOverview()
 }, { immediate: true })
+// 翻拍面板逐行展示 video_prompt：列表轻行切入时按需补齐全量行（幂等，已全量行不重拉）
+watch(tab, (v) => {
+  if (v === 'remake') storyboards.value.forEach(sb => wb.ensureSbFull?.(sb))
+})
 watch(() => activeTasks.value.length, count => {
   if (count) overviewPolling.start()
   else overviewPolling.stop()

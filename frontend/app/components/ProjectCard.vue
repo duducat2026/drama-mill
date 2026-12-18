@@ -10,7 +10,7 @@
 <template>
   <article
     class="card project-card"
-    :style="{ animationDelay: `${index * 0.04}s` }"
+    :style="{ animationDelay: `${Math.min(index, 8) * 0.04}s` }"
     tabindex="0"
     role="button"
     :aria-label="`打开项目 ${drama.title}`"

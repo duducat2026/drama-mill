@@ -18,8 +18,8 @@
 
 /**
  * 项目门面路由（挂载于 /dramas）：列表 / 建档 / 状态统计 / 详情 / 修改 / 软删
- * 素材与批量端点在 dramas-assets.ts，共享助手在 dramas-shared.ts；
- * 三者合并注册，assets 子路由须先于 /:id 通配注册（Hono 按注册顺序匹配）
+ * 素材与批量端点在 dramas-assets.ts，详情分页列表在 dramas-detail-lists.ts，共享助手在 dramas-shared.ts；
+ * 合并注册，子路由须先于 /:id 通配注册（Hono 按注册顺序匹配）
  */
 import { Hono } from 'hono'
 import { and, desc, eq, inArray, isNull, like, sql } from 'drizzle-orm'
@@ -29,6 +29,7 @@ import { toSnakeCase, toSnakeCaseArray } from '../utils/transform.js'
 import { accessibleDramaIds, getProjectForActor, grantFullProjectToCreator, noProjectsCondition, projectAccessForDramas } from '../services/project-access.js'
 import { projectActor, workspacesEnabled } from '../utils/workspace-scope.js'
 import { countByDrama, normalizeMetadata } from './dramas-shared.js'
+import dramasDetailLists from './dramas-detail-lists.js'
 
 const app = new Hono()
 
@@ -153,8 +154,12 @@ app.get('/stats', async (c) => {
   return success(c, { total, by_status: byStatus })
 })
 
+// 详情分页子路由（/:id/episodes、/:id/assets）先于 /:id 通配注册
+app.route('/', dramasDetailLists)
+
 // GET /dramas/:id — 项目详情
-// summary=1：列表页/进度轮询用的轻量子查询，剧本正文与长文本字段不随集下发
+// summary=1：首屏轻量模式——集轻投影数组 + 三类资产 COUNT 计数 + 首集 id；
+// 资产全量数组不再随首屏下发，素材库/剧集列表改走分页端点按需拉取
 // 真身：四表全行下发
 app.get('/:id', async (c) => {
   const user = c.get('user')
@@ -174,33 +179,25 @@ app.get('/:id', async (c) => {
       hasVideo: sql<number>`(video_url IS NOT NULL AND video_url <> '')`,
     }).from(schema.episodes)
       .where(and(eq(schema.episodes.dramaId, id), isNull(schema.episodes.deletedAt)))
+      .orderBy(schema.episodes.episodeNumber)
 
-    // 三类资产同样只裁轻量列（排除 description/appearance/styling/prompt 等大文本）
-    const [chars, scns, prps] = await Promise.all([
-      db.select({
-        id: schema.characters.id, dramaId: schema.characters.dramaId, name: schema.characters.name,
-        role: schema.characters.role, imageUrl: schema.characters.imageUrl, sortOrder: schema.characters.sortOrder,
-        localPath: schema.characters.localPath, createdAt: schema.characters.createdAt, updatedAt: schema.characters.updatedAt,
-      }).from(schema.characters).where(eq(schema.characters.dramaId, id)),
-      db.select({
-        id: schema.scenes.id, dramaId: schema.scenes.dramaId, episodeId: schema.scenes.episodeId,
-        location: schema.scenes.location, time: schema.scenes.time, imageUrl: schema.scenes.imageUrl,
-        status: schema.scenes.status, storyboardCount: schema.scenes.storyboardCount,
-        localPath: schema.scenes.localPath, createdAt: schema.scenes.createdAt, updatedAt: schema.scenes.updatedAt,
-      }).from(schema.scenes).where(eq(schema.scenes.dramaId, id)),
-      db.select({
-        id: schema.props.id, dramaId: schema.props.dramaId, name: schema.props.name,
-        type: schema.props.type, imageUrl: schema.props.imageUrl, localPath: schema.props.localPath,
-        createdAt: schema.props.createdAt, updatedAt: schema.props.updatedAt,
-      }).from(schema.props).where(eq(schema.props.dramaId, id)),
+    // 三类资产只发 COUNT 计数（素材库改走 /:id/assets 分页端点）；集计数直接取轻数组长度
+    const [charCount, sceneCount, propCount] = await Promise.all([
+      db.select({ value: sql<number>`COUNT(*)` }).from(schema.characters).where(eq(schema.characters.dramaId, id)),
+      db.select({ value: sql<number>`COUNT(*)` }).from(schema.scenes).where(eq(schema.scenes.dramaId, id)),
+      db.select({ value: sql<number>`COUNT(*)` }).from(schema.props).where(eq(schema.props.dramaId, id)),
     ])
 
     return success(c, {
       ...toSnakeCase(drama),
       tags: drama.tags ? JSON.parse(drama.tags) : [],
-      props: toSnakeCaseArray(prps),
-      scenes: toSnakeCaseArray(scns),
-      characters: toSnakeCaseArray(chars),
+      counts: {
+        episodes: eps.length,
+        characters: Number(charCount[0].value),
+        scenes: Number(sceneCount[0].value),
+        props: Number(propCount[0].value),
+      },
+      first_episode_id: eps[0]?.id ?? null,
       episodes: eps.map(e => ({
         ...toSnakeCase(e),
         has_script: !!e.hasScript,

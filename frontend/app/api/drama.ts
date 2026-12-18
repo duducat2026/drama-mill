@@ -30,6 +30,20 @@ export const dramaAPI = {
     return api.get<{ items: any[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }>(`/dramas${query.size ? `?${query.toString()}` : ''}`)
   },
   get: (id: number, opts?: { summary?: boolean }) => api.get(`/dramas/${id}${opts?.summary ? '?summary=1' : ''}`),
+  // 详情剧集列表分页（SQL LIMIT/OFFSET + COUNT），返回 { items, pagination }
+  episodes: (id: number, params?: { page?: number; page_size?: number }) => {
+    const query = new URLSearchParams()
+    if (params?.page) query.set('page', String(params.page))
+    if (params?.page_size) query.set('page_size', String(params.page_size))
+    return api.get<{ items: any[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }>(`/dramas/${id}/episodes${query.size ? `?${query.toString()}` : ''}`)
+  },
+  // 素材库按类分页（character/scene/prop 单表查询），返回 { items, pagination }
+  assets: (id: number, type: 'character' | 'scene' | 'prop', params?: { page?: number; page_size?: number }) => {
+    const query = new URLSearchParams({ type })
+    if (params?.page) query.set('page', String(params.page))
+    if (params?.page_size) query.set('page_size', String(params.page_size))
+    return api.get<{ items: any[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }>(`/dramas/${id}/assets?${query.toString()}`)
+  },
   // 轻量素材图片状态（供素材生图轮询，替代全量项目树）
   assetsStatus: (id: number) => api.get<{ characters: any[]; scenes: any[]; props: any[] }>(`/dramas/${id}/assets-status`),
   create: (data: any) => api.post('/dramas', data),
@@ -59,6 +73,8 @@ export const episodeAPI = {
 
 export const storyboardAPI = {
   create: (data: any) => api.post('/storyboards', data),
+  // 单个分镜全量行：列表轻投影后，编辑器选中/生视频前按需拉提示词等大字段
+  get: (id: number) => api.get(`/storyboards/${id}`),
   update: (id: number, data: any) => api.put(`/storyboards/${id}`, data),
   del: (id: number) => api.del(`/storyboards/${id}`),
   // 异步分镜拆分：立即返回，后台执行，刷新页面不中断；配合 splitStatus 轮询进度

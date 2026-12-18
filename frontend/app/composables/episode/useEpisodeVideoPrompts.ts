@@ -11,8 +11,8 @@ export function useEpisodeVideoPrompts(wb: any) {
   const epId = wb.epId
   const chatModelOverride = (...args: any[]) => wb.chatModelOverride(...args)
   const chatConfigId = (...args: any[]) => wb.chatConfigId(...args)
-  const refresh = (...args: any[]) => wb.refresh(...args)
   const refreshStoryboardsOnly = (...args: any[]) => wb.refreshStoryboardsOnly(...args)
+  const ensureSbFull = (...args: any[]) => wb.ensureSbFull(...args)
   const videoConfigs = wb.videoConfigs
   const lockedVideoConfigId = wb.lockedVideoConfigId
   const getStoryboardCharacters = (...args: any[]) => wb.getStoryboardCharacters(...args)
@@ -48,9 +48,11 @@ function onShotCardClick(sb) {
   if (sbSelectMode.value) toggleSbSelect(sb.id)
   else selectedSb.value = sb
 }
-// 仅缺失：选中还没有视频提示词的分镜
+// 仅缺失：选中还没有视频提示词的分镜（轻行用列表派生标记，已补齐的全行用文本本体）
 function selectMissingSbs() {
-  selectedSbIds.value = sbs.value.filter(sb => !((sb.video_prompt || sb.videoPrompt || '').trim())).map(sb => sb.id)
+  selectedSbIds.value = sbs.value.filter(sb => sb.video_prompt === undefined
+    ? !sb.has_video_prompt
+    : !((sb.video_prompt || sb.videoPrompt || '').trim())).map(sb => sb.id)
 }
 function exitSbSelectMode() {
   sbSelectMode.value = false
@@ -111,7 +113,9 @@ function pollVideoPromptBatch(attempts = 240) {
       const st = await episodeAPI.videoPromptsStatus(epId.value)
       if (st && st.status !== 'running') {
         videoPromptBatch.value = { running: false, total: 0, completed: 0, failed: st.failed || 0, items: st.items || [] }
-        await refresh()
+        await refreshStoryboardsOnly()
+        // 提示词回写编辑器：选中行强制重拉全量
+        await ensureSbFull(selectedSb.value, true)
         if (st.status === 'done') {
           if (st.failed) {
             vpTaskListOpen.value = true
@@ -157,7 +161,8 @@ async function genVideoPrompt(sb) {
       config_id: chatConfigId() || undefined,
     })
     toast.success(`分镜 #${idx} 视频提示词已生成`)
-    await refresh()
+    await refreshStoryboardsOnly()
+    await ensureSbFull(selectedSb.value, true)
   } catch (e) {
     toast.error(e.message)
   } finally {

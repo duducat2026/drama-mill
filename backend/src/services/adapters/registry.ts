@@ -26,15 +26,16 @@ import { VolcEngineImageAdapter } from './volcengine-image'
 import { VolcEngineVideoAdapter } from './volcengine-video'
 import { MiniMaxVideoAdapter } from './minimax-video'
 import { DashScopeImageAdapter, DashScopeVideoAdapter } from './dashscope'
-import { TokenPlanVideoAdapter } from './token-plan'
+import { TokenPlanImageAdapter, TokenPlanVideoAdapter } from './token-plan'
 import { ModelRouterImageAdapter, ModelRouterVideoAdapter } from './model-router'
 import { DashScopeTTSAdapter, TokenPlanTTSAdapter } from './dashscope-tts'
 import { OpenAITTSAdapter } from './openai-tts'
 import type { ImageProviderAdapter, TTSProviderAdapter, VideoProviderAdapter } from './types'
 
-/** 生图侧注册表（openai/gemini/volcengine/dashscope + 自建网关）；百炼 Token Plan 套餐不提供图片服务 */
+/** 生图侧注册表（openai/gemini/volcengine/dashscope + 自建网关）；百炼 Token Plan 个人版图片走同步多模态端点 */
 export const imageAdapters: Record<string, ImageProviderAdapter> = {
   'model-router': new ModelRouterImageAdapter(),
+  'token-plan': new TokenPlanImageAdapter(),
   dashscope: new DashScopeImageAdapter(),
   gemini: new GeminiImageAdapter(),
   openai: new OpenAIImageAdapter(),

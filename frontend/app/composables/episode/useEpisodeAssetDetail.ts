@@ -8,7 +8,7 @@ import { characterAPI, sceneAPI, propAPI } from '~/composables/useApi'
 export function useEpisodeAssetDetail(wb: any) {
   const dramaId = wb.dramaId
   const epId = wb.epId
-  const refresh = (...args: any[]) => wb.refresh(...args)
+  const refreshAssets = (...args: any[]) => wb.refreshAssets(...args)
   const chars = wb.chars
   const scenes = wb.scenes
   const propItems = wb.propItems
@@ -68,7 +68,7 @@ async function saveAssetCreate() {
     else await propAPI.create({ ...base, name: d.name, type: d.type, description: d.description })
     toast.success(`已新增${assetCreateTypeLabel.value}`)
     assetCreate.value.open = false
-    await refresh()
+    await refreshAssets()
   } catch (e) {
     toast.error(e.message)
   } finally {
@@ -96,7 +96,7 @@ async function confirmDeleteAsset() {
     toast.success(`已删除${assetDeleteTypeLabel.value}`)
     assetDelete.value.open = false
     if (assetDetail.value.open && assetDetail.value.type === type && assetDetail.value.item?.id === item.id) closeAssetDetail()
-    await refresh()
+    await refreshAssets()
   } catch (e) {
     toast.error(e.message)
   } finally {

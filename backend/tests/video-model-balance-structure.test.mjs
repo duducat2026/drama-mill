@@ -110,8 +110,10 @@ test('dashscope 适配器：happyhorse 系列按后缀裁剪素材，格式与 w
   // 水印固定关闭（生产视频不允许 Happy Horse 水印）；i2v 无 ratio 参数（画幅跟随首帧）
   assert.match(ds, /watermark: false/)
   assert.match(ds, /if \(!model\.endsWith\('-i2v'\)\) parameters\.ratio = toWan3Ratio\(record\.aspectRatio\)/)
-  // 时长钳制：happyhorse 3-15 秒（下限高于 wan 系）
-  assert.match(ds, /const min = model && isHappyHorseVideoModel\(model\) \? 3 : 2/)
+  // 时长钳制迁移到单一来源 video-duration.ts（happyhorse 3-15 秒下限仍高于 wan 系）
+  const durations = read('src/services/adapters/video-duration.ts')
+  assert.match(durations, /if \(isHappyHorseVideoModel\(name\)\) return \{ min: 3, max: 15 \}/)
+  assert.match(ds, /return normalizeVideoDuration\(duration, model\)/)
 })
 
 test('rate-config：分流不改全局闸门默认值（并发/水位仍可通过环境变量校准）', () => {

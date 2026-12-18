@@ -34,7 +34,7 @@ export function useEpisodeAssetOps(wb: any) {
   const pendingSceneImageIds = wb.pendingSceneImageIds
   const pendingPropImageIds = wb.pendingPropImageIds
   const pickFile = (...args: any[]) => wb.pickFile(...args)
-  const refresh = (...args: any[]) => wb.refresh(...args)
+  const refreshAssets = (...args: any[]) => wb.refreshAssets(...args)
 
 const aiTaskListOpen = ref(false)
 // 统一资产图片状态列表：按角色→场景→道具顺序聚合
@@ -152,7 +152,7 @@ function uploadAssetImage(kind, id) {
       else if (kind === 'scene') await sceneAPI.update(id, payload)
       else await propAPI.update(id, payload)
       toast.success(`${ASSET_UPLOAD_LABELS[kind]}已上传`)
-      await refresh()
+      await refreshAssets()
     } catch (e) {
       toast.error(e.message)
     } finally {

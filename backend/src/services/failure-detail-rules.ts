@@ -139,10 +139,12 @@ export function providerHint(serviceType?: string | null, provider?: string | nu
   }
   if (p === 'token-plan') {
     // 套餐 Key（sk-sp-）与按量付费的 Key / Base URL 完全隔离，混用是这里最常见的坑
-    // 套餐只开放文本与视频：图片服务走按量付费 dashscope，不会进到本分支
+    // 个人版已开放图片（同步多模态端点）；视频 happywan 单次 2-45 秒
     const endpoint = serviceType === 'text'
       ? '文本走 OpenAI 兼容端点 {Base URL}/chat/completions（Base URL 以 /compatible-mode/v1 结尾）'
-      : '视频走 {站点根}/api/v1/services/aigc/video-generation/video-synthesis + 请求头 X-DashScope-Async，轮询 {站点根}/api/v1/tasks/{task_id}'
+      : serviceType === 'image'
+        ? '图片走 {站点根}/api/v1/services/aigc/multimodal-generation/generation（同步多模态端点，套餐不支持异步 text2image）'
+        : '视频走 {站点根}/api/v1/services/aigc/video-generation/video-synthesis + 请求头 X-DashScope-Async，轮询 {站点根}/api/v1/tasks/{task_id}'
     return ` 百炼 Token Plan：套餐 Key 以 sk-sp- 开头，只能配套餐站点（https://token-plan.cn-beijing.maas.aliyuncs.com），与按量付费的 sk- Key / dashscope.aliyuncs.com 完全隔离，混用回 401/403 或走按量计费；${endpoint}；模型未在套餐内会回 404 Model not exist。`
   }
   if (p === 'model-router') {

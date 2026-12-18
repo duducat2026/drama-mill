@@ -163,8 +163,8 @@
                     <div class="video-param-row">
                       <span class="video-param-name">生成时长</span>
                       <span class="video-param-control">
-                        <input v-model.number="videoDuration" type="number" min="4" max="15" class="input video-duration-input" />
-                        <span class="video-param-unit">s（4-15）</span>
+                        <input v-model.number="videoDuration" type="number" :min="videoDurationRange.min" :max="videoDurationRange.max" class="input video-duration-input" />
+                        <span class="video-param-unit">s（{{ videoDurationRange.min }}-{{ videoDurationRange.max }}）</span>
                       </span>
                     </div>
                   </section>
@@ -195,7 +195,7 @@ const {
   updateField, getShotReferenceAssets, openImageViewer, assetImageSrc,
   videoRefImageUrls, videoRefVideoUrls, videoRefAudioUrls, removeRefMedia,
   uploadingRefMedia, refImageFull, uploadRefMedia, refImageUsedCount,
-  getShotReferenceImages, videoDuration, videoTaskActionLabel,
+  getShotReferenceImages, videoDuration, videoDurationRange, videoTaskActionLabel,
 } = wb
 </script>
 

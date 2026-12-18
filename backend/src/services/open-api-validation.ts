@@ -95,7 +95,8 @@ export function normalizeOpenApiRequest(
     params.reference_images = urlList(body.reference_images, 'reference_images')
   } else {
     const duration = body.duration === undefined ? 5 : body.duration
-    if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 30) invalidRequest('duration 必须为 1-30 的整数')
+    // 平台上限 = happywan 单次生成上限 45 秒；具体模型仍由适配器按能力区间钳制
+    if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 45) invalidRequest('duration 必须为 1-45 的整数')
     const aspectRatio = stringValue(body.aspect_ratio, 'aspect_ratio', 16) || '16:9'
     if (!['16:9', '9:16', '1:1', '4:3', '3:4'].includes(aspectRatio)) invalidRequest('aspect_ratio 不支持')
     const resolution = stringValue(body.resolution, 'resolution', 16) || '720p'

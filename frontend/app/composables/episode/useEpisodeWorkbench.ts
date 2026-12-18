@@ -12,6 +12,7 @@ import { useEpisodeAssetPrompt } from './useEpisodeAssetPrompt'
 import { useEpisodeAssetImages } from './useEpisodeAssetImages'
 import { useEpisodeAssetOps } from './useEpisodeAssetOps'
 import { useEpisodeShotReferences } from './useEpisodeShotReferences'
+import { useVideoDurationRange } from './useVideoDurationRange'
 import { useEpisodeStoryboardEditor } from './useEpisodeStoryboardEditor'
 import { useEpisodeVideoPrompts } from './useEpisodeVideoPrompts'
 import { useEpisodeGenTasks } from './useEpisodeGenTasks'
@@ -40,6 +41,7 @@ export function useEpisodeWorkbench(): any {
   Object.assign(wb, useEpisodeAssetImages(wb))
   Object.assign(wb, useEpisodeAssetOps(wb))
   Object.assign(wb, useEpisodeShotReferences(wb))
+  Object.assign(wb, useVideoDurationRange(wb))
   Object.assign(wb, useEpisodeStoryboardEditor(wb))
   Object.assign(wb, useEpisodeVideoPrompts(wb))
   Object.assign(wb, useEpisodeGenTasks(wb))

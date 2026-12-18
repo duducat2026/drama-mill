@@ -94,12 +94,27 @@ export const isWan3VideoModel = (model: string) => stripModelSymbol(model).start
 /** happyhorse 视频模型族（1.1/1.0 的 t2v/i2v/r2v），请求格式与 wan3.0 同源（ratio + resolution） */
 export const isHappyHorseVideoModel = (model: string) => stripModelSymbol(model).startsWith('happyhorse')
 
+/** happywan 全能视频模型（Token Plan 个人版，单次生成 2-45 秒），请求格式与 wan3.0 同源 */
+export const isHappyWanVideoModel = (model: string) => stripModelSymbol(model).startsWith('happywan')
+
 /** wan3.0 ratio 合法值 */
 const WAN3_VALID_RATIOS = new Set(['16:9', '4:3', '1:1', '3:4', '9:16'])
 export const toWan3Ratio = (r?: string | null): string => {
   const trimmed = (r || '').trim()
   return WAN3_VALID_RATIOS.has(trimmed) ? trimmed : '16:9'
 }
+
+/** happywan ratio 合法值（wan3.0 集合 + 21:9，实测），非法回退 16:9 */
+const HAPPYWAN_VALID_RATIOS = new Set(['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'])
+export const toHappyWanRatio = (r?: string | null): string => {
+  const trimmed = (r || '').trim()
+  return HAPPYWAN_VALID_RATIOS.has(trimmed) ? trimmed : '16:9'
+}
+
+/** happywan resolution 合法档位（480P/720P/1080P/4K）；平台 2K 档就近归 4K，非法回退 720P */
+const HAPPYWAN_RESOLUTIONS: Record<string, string> = { '480P': '480P', '720P': '720P', '1080P': '1080P', '4K': '4K', '2K': '4K' }
+export const toHappyWanResolution = (r?: string | null): string =>
+  HAPPYWAN_RESOLUTIONS[(r || '').trim().toUpperCase()] || '720P'
 
 /** wan2.6-image enable_interleave 合法像素区间（服务端硬限制） */
 const INTERLEAVE_PIXEL_MIN = 589824

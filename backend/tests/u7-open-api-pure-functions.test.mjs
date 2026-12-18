@@ -61,7 +61,10 @@ test('请求规范化填充默认值并拒绝未知字段、非法 token 与 HTT
   invalid(() => normalizeOpenApiRequest('image', { prompt: 'x', client_token: 'token-0001', extra: true }))
   invalid(() => normalizeOpenApiRequest('image', { prompt: 'x', client_token: 'short' }))
   invalid(() => normalizeOpenApiRequest('image', { prompt: 'x', client_token: 'token-0001', reference_images: ['http://cdn/a.png'] }))
-  invalid(() => normalizeOpenApiRequest('video', { prompt: 'x', client_token: 'token-0001', duration: 31 }))
+  // 平台上限 = happywan 单次生成上限 45 秒：45/31 合法、46 非法（具体模型仍由适配器按能力区间钳制）
+  assert.equal(normalizeOpenApiRequest('video', { prompt: 'x', client_token: 'token-0001', duration: 45 }).params.duration, 45)
+  assert.equal(normalizeOpenApiRequest('video', { prompt: 'x', client_token: 'token-0001', duration: 31 }).params.duration, 31)
+  invalid(() => normalizeOpenApiRequest('video', { prompt: 'x', client_token: 'token-0001', duration: 46 }))
   invalid(() => normalizeOpenApiRequest('video', { prompt: 'x', client_token: 'token-0001', user_data: 'x'.repeat(5000) }))
 })
 

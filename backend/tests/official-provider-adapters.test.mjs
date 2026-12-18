@@ -57,13 +57,13 @@ test('backend rejects unsupported providers at DB and route boundaries', () => {
   assert.match(shared, /officialProviders/)
   // 文本新增百炼官方入口（OpenAI 兼容模式），图片/视频既有百炼入口不变
   // Model Router 网关：文本走 OpenAI Chat 兼容、图片/视频走 DashScope 兼容体，三类均已开白名单
-  // Token Plan 套餐（sk-sp- Key）与按量付费同协议族、仅站点不同，但只开放文本与视频
+  // Token Plan 套餐（sk-sp- Key）与按量付费同协议族、仅站点不同；个人版已开放文本/图片/视频（图片走同步多模态端点）
   assert.match(shared, /text:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
   // 后续迭代：图片新增百炼，视频新增 MiniMax / 百炼官方入口
-  assert.match(shared, /image:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'model-router'\s*\]/)
+  assert.match(shared, /image:\s*\[\s*'openai',\s*'gemini',\s*'volcengine',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
   assert.match(shared, /video:\s*\[\s*'volcengine',\s*'minimax',\s*'dashscope',\s*'token-plan',\s*'model-router'\s*\]/)
-  // 套餐图片端点只支持同步（异步 text2image 实测 403），不纳入图片服务：图片白名单必须不含 token-plan
-  assert.doesNotMatch(shared, /image:\s*\[[^\]]*'token-plan'/)
+  // 套餐图片回归（2026-12 实测）：同步多模态端点可用，异步 text2image 回 InvalidParameter（非 403），适配器强制同步
+  assert.match(shared, /image:\s*\[[^\]]*'token-plan'/)
   assert.doesNotMatch(shared, /'deepseek'/)
   assert.doesNotMatch(shared, /'ali'/)
   assert.doesNotMatch(shared, /'vidu'/)

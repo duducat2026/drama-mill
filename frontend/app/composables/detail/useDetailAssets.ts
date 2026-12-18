@@ -1,12 +1,14 @@
 /*
- * Drama Mill — 项目详情「素材库」逻辑（自 views/drama/detail.vue 机械拆分，逻辑逐字保留）
+ * Drama Mill — 项目详情「素材库」逻辑（自 views/drama/detail.vue 机械拆分）
  * AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com>
  *
- * 素材库以 characters / scenes / props 三张资产表为源；生图为异步任务，轮询轻量素材状态端点局部合并。
+ * 素材数据层已拆至 useDetailAssetPaging（按类分页 + tab 懒加载）；
+ * 生图为异步任务，轮询轻量素材状态端点局部合并回当前页 items。
  */
 import { toast } from 'vue-sonner'
 import type { Ref } from 'vue'
 import { characterAPI, dramaAPI, propAPI, sceneAPI, uploadAPI } from '~/composables/useApi'
+import { useDetailAssetPaging } from './useDetailAssetPaging'
 
 export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Promise<void>) {
   const assetTab = ref('all')
@@ -18,7 +20,10 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
     { label: '场景', value: 'scene' },
     { label: '道具', value: 'prop' },
   ]
-  const KIND_ORDER: Record<string, number> = { character: 0, scene: 1, prop: 2 }
+
+  // 按类分页数据层：首次进入素材库 tab 才拉取，变更只刷新对应类型当前页
+  const paging = useDetailAssetPaging(dramaId, drama, assetTab)
+  const { assetsByType, loadAssetType, ensureAssetsLoaded } = paging
 
   // 素材库以 characters / scenes / props 三张资产表为源（后端生图会写回其 imageUrl）
   function matImage(m: any) { return m.image_url || m.imageUrl || m.localPath || m.local_path || '' }
@@ -39,38 +44,13 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
   }
   function tabLabel(v: string) { return assetTabs.find(t => t.value === v)?.label || '' }
 
-  const materials = computed(() => {
-    const d = drama.value
-    if (!d) return []
-    const list: any[] = []
-    for (const c of d.characters || []) list.push({ ...c, kind: '角色', kindKey: 'character' })
-    for (const s of d.scenes || []) list.push({ ...s, kind: '场景', kindKey: 'scene' })
-    for (const p of d.props || []) list.push({ ...p, kind: '道具', kindKey: 'prop' })
-    return list.sort((a, b) => (KIND_ORDER[a.kindKey] - KIND_ORDER[b.kindKey]) || (a.id - b.id))
-  })
-  const visibleAssets = computed(() =>
-    assetTab.value === 'all' ? materials.value : materials.value.filter(m => m.kindKey === assetTab.value),
-  )
-  const assetTotal = computed(() => materials.value.length)
-  // 按类型分组：全部模式下分成 角色 / 场景 / 道具 三个分区；筛选单类时只保留该类
-  const assetGroups = computed(() => {
-    const groups = [
-      { kindKey: 'character', label: '角色', items: materials.value.filter(m => m.kindKey === 'character') },
-      { kindKey: 'scene', label: '场景', items: materials.value.filter(m => m.kindKey === 'scene') },
-      { kindKey: 'prop', label: '道具', items: materials.value.filter(m => m.kindKey === 'prop') },
-    ]
-    return assetTab.value === 'all'
-      ? groups
-      : groups.filter(g => g.kindKey === assetTab.value)
-  })
-
   function pendingKey(m: any) { return `${m.kindKey}:${m.id}` }
   function isPending(m: any) { return pendingMaterials.value.has(pendingKey(m)) }
 
   function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
 
   async function generateMaterial(m: any) {
-    const epId = drama.value?.episodes?.[0]?.id
+    const epId = drama.value?.first_episode_id || drama.value?.episodes?.[0]?.id
     if (!epId) { toast.error('请先在「剧集列表」创建至少一集，才能生成素材图'); return }
     const key = pendingKey(m)
     if (pendingMaterials.value.has(key)) return
@@ -87,7 +67,7 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
     }
   }
 
-  // 生图为异步任务：轮询轻量素材状态端点（仅图片字段），局部合并回 drama，避免重复拉全量项目树；间隔梯度递增 3s→10s
+  // 生图为异步任务：轮询轻量素材状态端点（仅图片字段），局部合并回当前分页 items，不拉项目树；间隔梯度递增 3s→10s
   async function pollMaterial(m: any) {
     const key = pendingKey(m)
     const finish = () => { pendingMaterials.value = new Set([...pendingMaterials.value].filter(k => k !== key)) }
@@ -96,18 +76,15 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
       interval = Math.min(interval + 1000, 10000)
       try {
         const st = await dramaAPI.assetsStatus(dramaId)
-        const applyList = (list: any, src: any) => {
+        const applyList = (type: string, src: any) => {
           for (const row of src || []) {
             const img = row.image_url || row.local_path
-            if (img) { const t = list?.find((x: any) => x.id === row.id); if (t) { t.image_url = img; t.local_path = row.local_path || t.local_path } }
+            if (img) { const t = assetsByType[type].items.find((x: any) => x.id === row.id); if (t) { t.image_url = img; t.local_path = row.local_path || t.local_path } }
           }
         }
-        const d = drama.value
-        if (d) {
-          applyList(d.characters, st.characters)
-          applyList(d.scenes, st.scenes)
-          applyList(d.props, st.props)
-        }
+        applyList('character', st.characters)
+        applyList('scene', st.scenes)
+        applyList('prop', st.props)
         const list = m.kindKey === 'character' ? st.characters : m.kindKey === 'scene' ? st.scenes : st.props
         const rec = list?.find((x: any) => x.id === m.id)
         if (rec && (rec.image_url || rec.local_path)) { finish(); return }
@@ -139,7 +116,8 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
         else if (m.kindKey === 'scene') await sceneAPI.update(m.id, payload)
         else await propAPI.update(m.id, payload)
         toast.success(`${m.kind}「${m.name}」图片已上传`)
-        await load()
+        // 只刷新对应类型当前页，不再整树重拉
+        await loadAssetType(m.kindKey)
         // 详情弹窗打开时同步刷新预览
         if (editTarget.value && editTarget.value.kindKey === m.kindKey && editTarget.value.id === m.id) {
           editTarget.value = { ...editTarget.value, image_url: res.path, local_path: res.path }
@@ -190,7 +168,7 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
 
   // 生成/重新生成最终提示词（不生图）：调用各类型 generate-prompt 接口，结果写回 draft
   const finalPromptGen = ref(false)
-  const firstEpisodeId = computed(() => drama.value?.episodes?.[0]?.id || null)
+  const firstEpisodeId = computed(() => drama.value?.first_episode_id || drama.value?.episodes?.[0]?.id || null)
   async function generateFinalPrompt(m: any) {
     const epId = firstEpisodeId.value
     if (!epId) { toast.error('请先在「剧集列表」创建至少一集，才能生成最终提示词'); return }
@@ -232,7 +210,8 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
       else await propAPI.update(t.id, { name: editDraft.name, type: editDraft.type, description: editDraft.description, finalPrompt: fp })
       toast.success('已保存')
       closeEdit()
-      load()
+      // 只刷新对应类型当前页，不再整树重拉
+      await loadAssetType(t.kindKey)
     } catch (e: any) {
       toast.error(e.message)
     } finally {
@@ -241,6 +220,7 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
   }
 
   return {
+    ...paging,
     assetTab,
     assetViewer,
     assetTabs,
@@ -249,10 +229,6 @@ export function useDetailAssets(dramaId: number, drama: Ref<any>, load: () => Pr
     matDesc,
     tagClass,
     tabLabel,
-    visibleAssets,
-    assetTotal,
-    assetGroups,
-    materials,
     isPending,
     isUploading,
     generateMaterial,

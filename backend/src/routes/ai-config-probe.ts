@@ -145,10 +145,9 @@ export function buildProbe(serviceType: string, provider: string, baseUrl: strin
     }
   }
 
-  // 套餐不开放图片服务，image 侧只有按量付费 dashscope 会进本分支
-  if (p === 'dashscope' || (p === 'token-plan' && serviceType !== 'image')) {
-    // 百炼系（按量付费 / Token Plan 套餐）同协议族：文本走 OpenAI 兼容模式，GET /models 探测连通性
-    // Token Plan 的套餐 Key 只在套餐站点生效：文本挂在 /compatible-mode/v1，视频挂在站点根的 /api/v1 下
+  // 百炼系（按量付费 / Token Plan 个人版）同协议族：文本走 OpenAI 兼容模式，GET /models 探测连通性
+  // Token Plan 的套餐 Key 只在套餐站点生效：文本挂在 /compatible-mode/v1，图片/视频挂在站点根的 /api/v1 下
+  if (p === 'dashscope' || p === 'token-plan') {
     const textBase = p === 'token-plan' ? joinProviderUrl(baseUrl, '/compatible-mode/v1', '') : baseUrl
     const apiBase = p === 'token-plan' ? tokenPlanRoot(baseUrl) : baseUrl
     if (serviceType === 'text') {

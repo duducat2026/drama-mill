@@ -3,7 +3,7 @@
  * AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com>
  */
 import { toast } from 'vue-sonner'
-import { dramaAPI, episodeAPI, mergeAPI } from '~/composables/useApi'
+import { dramaAPI, episodeAPI, mergeAPI, storyboardAPI } from '~/composables/useApi'
 
 export function useEpisodeData(wb: any) {
   const storedPanel = (...args: any[]) => wb.storedPanel(...args)
@@ -31,6 +31,25 @@ export function useEpisodeData(wb: any) {
   const restorePendingImageTasks = (...args: any[]) => wb.restorePendingImageTasks(...args)
 
 let panelRestored = !!storedPanel
+
+// 列表轻行不含 video_prompt 等大字段；选中/生视频前按需拉全行并原地合并（保引用，selectedSb 同步生效）
+// 在途去重：首屏 refresh 显式补齐与选中 watch 并发触发时只发一次请求
+const sbFullInflight = new Map<number, Promise<void>>()
+async function ensureSbFull(sb: any, force = false) {
+  if (!sb?.id) return
+  if (!force && sb.video_prompt !== undefined) return
+  if (!force && sbFullInflight.has(sb.id)) return sbFullInflight.get(sb.id)
+  const task = (async () => {
+    try {
+      const full = await storyboardAPI.get(sb.id)
+      const row = sbs.value.find((s: any) => s.id === sb.id)
+      Object.assign(row || sb, full)
+    } catch {}
+  })()
+  sbFullInflight.set(sb.id, task)
+  try { await task } finally { sbFullInflight.delete(sb.id) }
+}
+
 async function refreshAssets() {
   const ep = episode.value
   if (!ep?.id) return
@@ -53,8 +72,17 @@ async function refreshStoryboardsOnly() {
     } else {
       selectedSb.value = null
     }
+    // 重拉后选中行变回轻行（id 未变 watch 不触发），补拉全量保编辑器字段
+    void ensureSbFull(selectedSb.value)
   } catch {}
   await loadGenTasks(genTaskPage.value)
+}
+
+// 局部刷新：只重拉当前集正文（保存/改写剧本后调用），不动资产/分镜/任务
+async function refreshEpisodeBody() {
+  const ep = episode.value
+  if (!ep?.id) return
+  try { episode.value = await episodeAPI.get(ep.id) } catch {}
 }
 
 async function refresh() {
@@ -76,6 +104,7 @@ async function refresh() {
       } else {
         selectedSb.value = null
       }
+      void ensureSbFull(selectedSb.value)
 
       const epHasContent = !!(episode.value?.content)
       const epHasScript = !!(episode.value?.script_content || episode.value?.scriptContent)
@@ -97,6 +126,11 @@ async function refresh() {
   void loadEpStats()
 }
 
+// 选中分镜时按需补齐全量字段（编辑器/ShotTagPicker 依赖 video_prompt/negative_prompt/extended_prompt）
+watch(() => selectedSb.value?.id, (id) => {
+  if (id) void ensureSbFull(selectedSb.value)
+})
+
 // ─── 上下集跳转 ───
 const episodeSequence = computed(() =>
   [...(drama.value?.episodes || [])].sort((a, b) => epNumberOf(a) - epNumberOf(b))
@@ -117,6 +151,6 @@ watch(() => route.params.episodeNumber, (v) => {
 })
 
   return {
-    panelRestored, refreshAssets, refreshStoryboardsOnly, refresh, episodeSequence, episodeIndex, prevEpisode, nextEpisode, goEpisodeWorkbench,
+    panelRestored, refreshAssets, refreshStoryboardsOnly, refresh, ensureSbFull, refreshEpisodeBody, episodeSequence, episodeIndex, prevEpisode, nextEpisode, goEpisodeWorkbench,
   }
 }

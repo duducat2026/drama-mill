@@ -19,15 +19,15 @@
         <div class="page-meta">
           <span class="meta-item">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            {{ drama.characters?.length || 0 }} 角色
+            {{ drama.counts?.characters || 0 }} 角色
           </span>
           <span class="meta-item">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg>
-            {{ drama.scenes?.length || 0 }} 场景
+            {{ drama.counts?.scenes || 0 }} 场景
           </span>
           <span class="meta-item">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="10" y1="8" x2="10" y2="16"/><line x1="13" y1="8" x2="13" y2="16"/><line x1="16" y1="8" x2="16" y2="16"/></svg>
-            {{ drama.episodes?.length || 0 }} 集
+            {{ drama.counts?.episodes ?? drama.episodes?.length ?? 0 }} 集
           </span>
         </div>
       </div>
@@ -56,7 +56,7 @@
       <button type="button" :class="['tab-btn', { on: activeTab === 'episodes' }]" @click="activeTab = 'episodes'">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="10" y1="8" x2="10" y2="16"/><line x1="13" y1="8" x2="13" y2="16"/><line x1="16" y1="8" x2="16" y2="16"/></svg>
         剧集列表
-        <span class="tab-count">{{ drama.episodes?.length || 0 }}</span>
+        <span class="tab-count">{{ drama.counts?.episodes ?? drama.episodes?.length ?? 0 }}</span>
       </button>
       <button type="button" :class="['tab-btn', { on: activeTab === 'assets' }]" @click="switchToAssets">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -94,12 +94,19 @@ const route = useRoute()
 const drama = ref(null)
 const dramaId = Number(route.params.id)
 
+// 首屏只拉 summary（集轻数组 + counts）；列表数据按当前 tab 分页拉取，不再整树重拉
 async function load() {
   try {
     drama.value = await dramaAPI.get(dramaId, { summary: true })
   } catch (e) {
     toast.error(e.message)
   }
+  await refreshCurrentTab()
+}
+
+async function refreshCurrentTab() {
+  if (activeTab.value === 'assets') await assets.ensureAssetsLoaded(true)
+  else await eps.loadEpisodes()
 }
 
 // 绿网拦截自动修正开关：持久化在 dramas.metadata.green_net_auto_fix，默认开启
@@ -131,10 +138,11 @@ async function toggleGreenNetFix() {
   }
 }
 
-/* ===== 主 Tab 切换 ===== */
+/* ===== 主 Tab 切换（素材库懒加载：首次进入才发分页请求） ===== */
 const activeTab = ref('episodes')
 function switchToAssets() {
   activeTab.value = 'assets'
+  assets.ensureAssetsLoaded()
 }
 
 /* ===== 三个域面板的视图模型（逻辑已机械拆至 composables/detail/*） ===== */
