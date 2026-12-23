@@ -25,8 +25,8 @@ export function useCanvasViewport(graph: Ref<CanvasGraph | null>) {
     zoomAt(viewport.value.zoom * factor, { x: width / 2, y: height / 2 })
   }
 
-  function fit(width: number, height: number) {
-    if (graph.value && width > 0 && height > 0) viewport.value = fitViewport(graph.value, width, height)
+  function fit(width: number, height: number, padding = 80) {
+    if (graph.value && width > 0 && height > 0) viewport.value = fitViewport(graph.value, width, height, padding)
   }
 
   function centerFor(width: number, height: number): Point {

@@ -61,3 +61,19 @@ test('非法与不可满足 Range 返回 416 和零长度响应', async () => {
     assert.equal((await response.arrayBuffer()).byteLength, 0)
   }
 })
+
+test('HEAD 请求回空头不泄漏 FileHandle，后续 GET 仍正常', async () => {
+  // 回归：HEAD 无 body 流不被消费，预先 open 的句柄泄漏到 GC 后 Node 25 直接 ERR_INVALID_STATE 崩进程
+  for (let index = 0; index < 20; index += 1) {
+    const response = await fetch(base, { method: 'HEAD' })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-length'), String(bytes.length))
+    assert.equal((await response.arrayBuffer()).byteLength, 0)
+  }
+  const ranged = await fetch(base, { method: 'HEAD', headers: { Range: 'bytes=0-15' } })
+  assert.equal(ranged.status, 206)
+  assert.equal(ranged.headers.get('content-range'), `bytes 0-15/${bytes.length}`)
+  const followUp = await fetch(base)
+  assert.equal(followUp.status, 200)
+  assert.deepEqual(Buffer.from(await followUp.arrayBuffer()), bytes)
+})

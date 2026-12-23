@@ -4,9 +4,12 @@ import { ApiError } from '~/api/core'
 import type { CanvasBinding, CanvasDetail, CanvasGraph, CanvasSummary } from '~/types/canvas'
 import { cloneGraph, stableStringify } from '~/utils/canvas-graph'
 
+// 会话内只持久化画布 ID；列表管理页打开画布时也写入同一 key
+export const CANVAS_SESSION_KEY = 'drama_mill_canvas_id'
+
 export function useCanvasDocument() {
   const { t } = useI18n()
-  const storageKey = 'drama_mill_canvas_id'
+  const storageKey = CANVAS_SESSION_KEY
   const canvases = ref<CanvasSummary[]>([])
   const current = ref<CanvasDetail | null>(null)
   const graph = ref<CanvasGraph | null>(null)
@@ -77,6 +80,18 @@ export function useCanvasDocument() {
     saveTimer = null
   }
 
+  // 移动端自动 fit 属于视图调整而非文档编辑：仅视口与基线不同时把视口并入基线，
+  // 避免窄屏缩放被自动保存后污染桌面端视口；存在其他差异时不做任何事
+  function syncViewOnlySnapshot() {
+    if (!graph.value || !savedSnapshot) return
+    const saved = JSON.parse(savedSnapshot) as CanvasGraph
+    const candidate = { ...(JSON.parse(stableStringify(graph.value)) as CanvasGraph), viewport: saved.viewport }
+    if (stableStringify(candidate) !== savedSnapshot) return
+    savedSnapshot = stableStringify(graph.value)
+    clearSaveTimer()
+    dirty.value = false
+  }
+
   function scheduleSave(delay = 800) {
     clearSaveTimer()
     if (!dirty.value || conflict.value) return
@@ -84,7 +99,7 @@ export function useCanvasDocument() {
   }
 
   async function refreshList() {
-    canvases.value = await canvasAPI.list(50)
+    canvases.value = (await canvasAPI.list({ page: 1, pageSize: 50 })).items
   }
 
   async function open(id: string) {
@@ -105,13 +120,13 @@ export function useCanvasDocument() {
     }
   }
 
-  async function create(name?: string) {
+  async function create(name?: string, graph?: CanvasGraph) {
     if (dirty.value && !await saveNow()) return null
     loading.value = true
     error.value = ''
     conflict.value = false
     try {
-      const detail = await canvasAPI.create(name?.trim() || t('canvas.defaultTitle'))
+      const detail = await canvasAPI.create(name?.trim() || t('canvas.defaultTitle'), graph)
       await refreshList()
       applyDetail(detail)
       return detail
@@ -243,6 +258,6 @@ export function useCanvasDocument() {
 
   return {
     canvases, current, currentId, graph, bindings, revision, title, loading, saving,
-    dirty, conflict, error, saveLabel, initialize, open, create, saveNow, rename, remove, reload,
+    dirty, conflict, error, saveLabel, initialize, open, create, saveNow, rename, remove, reload, syncViewOnlySnapshot,
   }
 }

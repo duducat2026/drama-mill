@@ -10,23 +10,33 @@
     </div>
     <div v-if="output" class="no-foot">
       <span>{{ output.kind.toUpperCase() }} · {{ formatBytes(output.size_bytes) }}</span>
+      <button v-if="output.kind === 'image'" type="button" :disabled="!url" :title="t('canvas.saveToProject')" @click="saveOpen = true"><FolderPlus :size="12" /></button>
       <button type="button" :disabled="!url" :title="t('common.download')" @click="download"><Download :size="12" /></button>
     </div>
+    <CanvasSaveToProjectDialog
+      :open="saveOpen"
+      :content-url="output?.content_url || ''"
+      :mime-type="output?.mime_type || 'image/png'"
+      :default-name="nodeName || t('canvas.saveDefaultName')"
+      @cancel="saveOpen = false"
+      @saved="saveOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Clock3, Download, Loader2 } from 'lucide-vue-next'
+import { Clock3, Download, FolderPlus, Loader2 } from 'lucide-vue-next'
 import { fetchPlaygroundOutput } from '~/api/openApi'
 import type { OpenJob } from '~/api/openApi'
 
-const props = defineProps<{ job?: OpenJob; stale?: boolean }>()
+const props = defineProps<{ job?: OpenJob; stale?: boolean; nodeName?: string }>()
 const { t } = useI18n()
 const output = computed(() => props.job?.outputs[0])
 const url = ref('')
 const loading = ref(false)
 const error = ref('')
+const saveOpen = ref(false)
 let sequence = 0
 
 function revoke() { if (url.value) URL.revokeObjectURL(url.value); url.value = '' }

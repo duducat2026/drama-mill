@@ -38,6 +38,27 @@
           @update:param="(key, value) => $emit('param', node.id, key, value)"
         />
 
+        <CanvasReferenceImages
+          :refs="referenceList"
+          :assets="imageAssets"
+          @update="$emit('param', node.id, referenceKey, $event)"
+        />
+
+        <div class="ci-source">
+          <button type="button" class="ci-btn" :disabled="uploading" @click="sourceInput?.click()">
+            <Loader2 v-if="uploading" :size="13" class="ci-spin" /><Upload v-else :size="13" />{{ t('canvas.uploadSource') }}
+          </button>
+          <input ref="sourceInput" type="file" :accept="node.type === 'image' ? 'image/*' : 'video/*'" hidden @change="onSourceFile" />
+          <span v-if="sourceUrl" class="ci-source-name" :title="sourceUrl">{{ sourceUrl.split('/').pop() }}</span>
+        </div>
+
+        <div v-if="node.type === 'image'" class="ci-reverse">
+          <button type="button" class="ci-btn" :disabled="reversing || !canReverse" @click="$emit('reverse')">
+            <Loader2 v-if="reversing" :size="13" class="ci-spin" /><Sparkles v-else :size="13" />{{ reversing ? t('canvas.reversing') : t('canvas.reversePrompt') }}
+          </button>
+          <span class="ci-reverse-hint">{{ t('canvas.reverseHint') }}</span>
+        </div>
+
         <p v-if="error" class="ci-alert"><TriangleAlert :size="13" />{{ error }}</p>
 
         <div v-if="precheck" class="ci-precheck" :class="{ expired: precheckExpired }">
@@ -72,11 +93,14 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowRight, Link2, Loader2, RefreshCw, ScanLine, TriangleAlert } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { ArrowRight, Link2, Loader2, RefreshCw, ScanLine, Sparkles, TriangleAlert, Upload } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
+import { uploadAPI } from '~/api/assets'
 import type { OpenJob, OpenPrecheck } from '~/api/openApi'
 import type { CanvasBinding, CanvasNode } from '~/types/canvas'
 
-defineProps<{
+const props = defineProps<{
   node?: CanvasNode
   modelOptions: Array<{ key: string; model: string; provider: string }>
   linked: boolean
@@ -90,15 +114,43 @@ defineProps<{
   binding?: CanvasBinding
   pending: boolean
   outputStale: boolean
+  imageAssets: Array<{ id: string; label: string; url: string }>
+  reversing: boolean
 }>()
-defineEmits<{
+const emit = defineEmits<{
   update: [id: string, patch: Partial<CanvasNode>]
   param: [id: string, key: string, value: unknown]
   precheck: []
   submit: []
   reconcile: []
+  reverse: []
 }>()
 const { t } = useI18n()
+const uploading = ref(false)
+const sourceInput = ref<HTMLInputElement>()
+
+const referenceKey = computed(() => props.node?.type === 'image' ? 'reference_images' : 'reference_image_urls')
+const referenceList = computed(() => {
+  const raw = props.node?.params?.[referenceKey.value]
+  return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : []
+})
+const sourceUrl = computed(() => typeof props.node?.params?.source_url === 'string' ? props.node.params.source_url as string : '')
+// 反推图源：本地素材优先，其次已成功的生成产物（后端按同一顺序解析）
+const canReverse = computed(() => !!sourceUrl.value || !!props.job?.outputs?.length)
+
+async function onSourceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !props.node) return
+  uploading.value = true
+  try {
+    const uploaded = props.node.type === 'image' ? await uploadAPI.image(file) : await uploadAPI.video(file)
+    emit('param', props.node.id, 'source_url', uploaded.url)
+  } catch (err) {
+    toast.error(err instanceof Error && err.message ? err.message : t('canvas.uploadFailed'))
+  } finally { uploading.value = false }
+}
 </script>
 
 <style scoped src="~/assets/styles/canvas-inspector.css"></style>

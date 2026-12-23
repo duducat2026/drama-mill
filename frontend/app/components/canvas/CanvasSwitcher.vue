@@ -24,6 +24,15 @@
       <span>{{ error }}</span>
       <button v-if="conflict" type="button" @click="$emit('reload')">{{ t('canvas.reload') }}</button>
     </div>
+    <CanvasConfirmDialog
+      :open="confirming"
+      :title="t('canvas.deleteDialogTitle')"
+      :message="t('canvas.deleteDialogMessage', { title: title || t('canvas.defaultTitle') })"
+      :confirm-text="t('canvas.deleteAction')"
+      :loading="loading"
+      @confirm="confirming = false; emit('remove')"
+      @cancel="confirming = false"
+    />
   </section>
 </template>
 
@@ -51,6 +60,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const renaming = ref(false)
+const confirming = ref(false)
 const draft = ref('')
 const nameInput = ref<HTMLInputElement>()
 
@@ -66,8 +76,9 @@ async function submitRename() {
   renaming.value = false
   if (draft.value.trim() && draft.value.trim() !== props.title) emit('rename', draft.value)
 }
+// 删除当前画布：画布风格确认浮层替代原生 confirm，确认后才向父层发 remove
 function remove() {
-  if (window.confirm(t('canvas.deleteConfirm'))) emit('remove')
+  confirming.value = true
 }
 </script>
 

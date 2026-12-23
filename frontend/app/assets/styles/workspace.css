@@ -110,15 +110,11 @@
 .ws-security-note p { margin-top: 3px; font-size: 11px; line-height: 1.7; }
 
 @media (max-width: 1180px) {
-  .header { gap: 14px; padding: 0 16px; }
   .ws-switcher { flex-basis: 185px; }
   .ws-switcher-copy strong { max-width: 105px; }
-  .header-nav .nav-link { padding: 0 10px; }
   .ws-settings { padding: 22px 24px 48px; }
 }
 @media (max-width: 900px) {
-  .header-nav .nav-link span { display: none; }
-  .header-nav .nav-link { padding: 0 12px; }
   .ws-hero { align-items: flex-start; flex-direction: column; }
   .ws-hero-actions { justify-content: flex-start; }
   .ws-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -126,9 +122,10 @@
   .ws-ai-card { align-items: flex-start; flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
-  .brand-text { display: none; }
-  .ws-switcher { flex: 1; }
-  .ws-switcher-copy strong { max-width: 140px; }
+  /* 顶栏双行化后切换器只留图标钮：避免被挤到 0 宽时工作室名竖排溢出 */
+  .ws-switcher { flex: 0 0 auto; }
+  .ws-switcher-copy { display: none; }
+  .ws-switcher-trigger { width: auto; height: 36px; gap: 6px; padding: 3px 8px 3px 4px; }
   .ws-switcher-popover { width: min(300px, calc(100vw - 32px)); }
   .ws-settings { padding: 16px 14px 36px; }
   .ws-hero { padding: 23px 20px; }

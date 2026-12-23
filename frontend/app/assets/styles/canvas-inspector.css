@@ -70,3 +70,7 @@
   .ci-btn { transition: none; }
   .ci-spin { animation: none; }
 }
+.ci-source { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.ci-source-name { overflow: hidden; color: var(--cv-muted); font: 400 10px/1.4 var(--font-mono, monospace); text-overflow: ellipsis; white-space: nowrap; }
+.ci-reverse { display: flex; flex-direction: column; gap: 6px; margin: 10px 16px 0; }
+.ci-reverse-hint { color: var(--cv-muted); font-size: 9px; line-height: 1.6; }

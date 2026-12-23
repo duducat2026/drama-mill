@@ -14,6 +14,7 @@ export function canvasSummaryDto(row: CanvasRow, graph?: CanvasGraph) {
     title: row.title,
     revision: row.revision,
     node_count: graph?.nodes.length ?? 0,
+    is_tutorial: row.isTutorial === 1,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   }

@@ -217,4 +217,7 @@ export async function ensureSchemaColumns(pool: Pool) {
   await ensureIndex(pool, 'audit_logs', 'idx_audit_logs_open_job_id', 'open_job_id')
   // Playground 的 api_key_id 为 NULL，无法依赖 Key 维度唯一索引；补租户维度查重索引
   await ensureIndex(pool, 'open_jobs', 'idx_open_jobs_user_token', 'user_id, source, client_token')
+
+  // 1.106) U9 官方教程画布：每用户幂等初始化标记（存量行默认 0 = 普通画布）
+  await ensureColumn(pool, 'canvas_documents', 'is_tutorial', 'is_tutorial TINYINT NOT NULL DEFAULT 0')
 }

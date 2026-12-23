@@ -67,4 +67,12 @@ const { t } = useI18n()
   outline: none;
   box-shadow: 0 0 0 3.5px var(--button-focus);
 }
+/* 窄屏收敛写在组件内：全局 css 的同名规则会被本 scoped 块的基础规则覆盖 */
+@media (max-width: 1180px) {
+  .nav-link { padding: 0 10px; }
+}
+@media (max-width: 900px) {
+  .nav-link { padding: 0 12px; }
+  .nav-link span { display: none; }
+}
 </style>

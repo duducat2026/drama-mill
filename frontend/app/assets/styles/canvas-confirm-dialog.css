@@ -1,0 +1,52 @@
+/* 画布删除确认浮层：Teleport 到 body，调色板自带一份画布变量，避免依赖 .canvas-page 作用域 */
+.ccd-scrim {
+  --cv-ink: #0e1511;
+  --cv-panel: #16211a;
+  --cv-raised: #1c2921;
+  --cv-line: #344438;
+  --cv-text: #eef3e9;
+  --cv-muted: #93a396;
+  --cv-signal: #d8ff62;
+  --cv-alert: #ff8b5e;
+  position: fixed; inset: 0; z-index: 90;
+  display: grid; place-items: center; padding: 20px;
+  background: #060a08b8; backdrop-filter: blur(3px);
+  animation: ccd-fade .14s ease-out;
+  color-scheme: dark;
+}
+.ccd-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  width: 380px; max-width: calc(100vw - 40px); padding: 24px 24px 16px;
+  border: 1px solid var(--cv-line); border-top: 2px solid var(--cv-alert);
+  background: linear-gradient(160deg, var(--cv-raised), var(--cv-panel) 58%);
+  box-shadow: 0 24px 64px #00000088, 0 0 0 1px #00000044;
+  text-align: center;
+  animation: ccd-rise .18s cubic-bezier(.2, .9, .3, 1.2);
+}
+.ccd-kicker { color: var(--cv-alert); font: 700 9px/1.5 var(--font-mono, monospace); letter-spacing: .22em; }
+.ccd-icon {
+  display: grid; place-items: center; width: 46px; height: 46px; margin: 12px 0 12px;
+  border: 1px solid #ff8b5e66; color: var(--cv-alert); background: #ff8b5e14;
+}
+.ccd-title { margin: 0; color: var(--cv-text); font: 700 18px/1.25 Georgia, 'Songti SC', serif; letter-spacing: -.01em; }
+.ccd-message { margin: 8px 0 0; max-width: 320px; color: var(--cv-muted); font-size: 12px; line-height: 1.7; word-break: break-word; }
+.ccd-actions { display: flex; gap: 10px; width: 100%; margin-top: 18px; }
+.ccd-btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 12px; border: 1px solid var(--cv-line); color: var(--cv-text);
+  background: transparent; font: 700 11px/1 var(--font-mono, monospace); letter-spacing: .06em; cursor: pointer;
+}
+.ccd-btn:hover:not(:disabled) { border-color: var(--cv-signal); color: var(--cv-signal); }
+.ccd-btn:focus-visible { outline: 1px solid var(--cv-signal); outline-offset: 2px; }
+.ccd-btn.is-danger { border-color: var(--cv-alert); color: var(--cv-ink); background: var(--cv-alert); }
+.ccd-btn.is-danger:hover:not(:disabled) { color: var(--cv-ink); filter: brightness(1.08); }
+.ccd-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ccd-hint { margin: 12px 0 0; color: var(--cv-muted); font: 400 9px/1.4 var(--font-mono, monospace); letter-spacing: .1em; opacity: .8; }
+.ccd-spin { animation: ccd-rotate 1s linear infinite; }
+@keyframes ccd-fade { from { opacity: 0; } }
+@keyframes ccd-rise { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes ccd-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ccd-scrim, .ccd-card { animation: none; }
+  .ccd-spin { animation-duration: 2s; }
+}

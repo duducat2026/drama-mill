@@ -77,10 +77,15 @@ function generationNode(graph: CanvasGraph, nodeId: string): CanvasNode {
   return node
 }
 
+// 展示专有参数（官方示例 example_*、本地素材 source_url）不参与生成请求，与前端 normalizedNodeParams 白名单口径一致
+function generationParams(params: Record<string, unknown> | undefined) {
+  return Object.fromEntries(Object.entries(params || {}).filter(([key]) => key !== 'source_url' && !key.startsWith('example_')))
+}
+
 function requestFor(canvasId: string, graph: CanvasGraph, node: CanvasNode, input: GenerateInput) {
   const kind = node.type as OpenJobKind
   const raw = {
-    ...(node.params || {}),
+    ...generationParams(node.params),
     prompt: effectiveNodePrompt(graph, node),
     model: node.model || undefined,
     client_token: input.clientToken,

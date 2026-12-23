@@ -13,6 +13,7 @@ import { businessRequestHash } from './open-api-validation.js'
 import { createOpenJobRecord } from './open-api-idempotency.js'
 import { OpenApiError } from './open-api-errors.js'
 import { insertTerminalEvent } from './open-api-events.js'
+import { assertLocalReferenceOwnership } from './reference-ownership.js'
 import { openJobDto, type OpenJobRow, type OpenJobUsage } from './open-api-dto.js'
 import type { OpenApiPrincipal, OpenJobKind } from './open-api-types.js'
 
@@ -162,6 +163,7 @@ export async function failOpenJob(jobId: number, code: string, message: string, 
 
 export async function submitOpenJob(principal: OpenApiPrincipal, kind: OpenJobKind, raw: unknown) {
   const prepared = await prepareOpenRequest(principal, kind, raw)
+  await assertLocalReferenceOwnership(principal, prepared.request.params)
   assertPrecheckToken(principal, prepared.request)
   const requestHash = businessRequestHash(prepared.request)
   const { job } = await createOpenJobRecord(principal, prepared, requestHash)

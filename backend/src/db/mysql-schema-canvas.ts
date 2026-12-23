@@ -12,6 +12,7 @@ export const mysqlSchemaCanvasStatements: string[] = [
     revision INT UNSIGNED NOT NULL DEFAULT 1,
     graph_json MEDIUMTEXT NOT NULL,
     graph_hash CHAR(64) NOT NULL,
+    is_tutorial TINYINT NOT NULL DEFAULT 0,
     created_at VARCHAR(64) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     deleted_at VARCHAR(64) NULL,

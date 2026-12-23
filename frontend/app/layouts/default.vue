@@ -232,4 +232,19 @@ watch(() => route.path, () => { checkAiConfigs(); refreshAiCall() })
   flex-direction: column;
   overflow: hidden;
 }
+
+/* —— 窄屏顶栏收敛：全局 css 的同名规则会被组件 scoped 样式覆盖，响应式规则必须写在组件内 —— */
+@media (max-width: 1180px) {
+  .header { gap: 14px; padding: 0 16px; }
+}
+@media (max-width: 900px) {
+  .header { gap: 10px; }
+  .brand-text { display: none; }
+}
+@media (max-width: 600px) {
+  /* 双行顶栏：首行品牌/工作室/账号，次行整行主导航，保证 390px 下所有入口可达且不裁切 */
+  .header { flex-wrap: wrap; height: auto; min-height: 60px; gap: 8px; padding: 8px 10px; }
+  .header-right { gap: 6px; }
+  .header-nav { order: 5; flex: 1 0 100%; justify-content: space-between; }
+}
 </style>

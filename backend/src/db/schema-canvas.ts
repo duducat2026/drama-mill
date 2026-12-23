@@ -3,7 +3,7 @@
  * AGPL-3.0 licensed. (C) 2026 Drama Mill <52859273@qq.com>
  */
 import {
-  mysqlTable, varchar, bigint, smallint, int, mediumtext, primaryKey, index, uniqueIndex,
+  mysqlTable, varchar, bigint, smallint, int, tinyint, mediumtext, primaryKey, index, uniqueIndex,
 } from 'drizzle-orm/mysql-core'
 
 export const canvasDocuments = mysqlTable('canvas_documents', {
@@ -15,6 +15,7 @@ export const canvasDocuments = mysqlTable('canvas_documents', {
   revision: int('revision', { unsigned: true }).notNull().default(1),
   graphJson: mediumtext('graph_json').notNull(),
   graphHash: varchar('graph_hash', { length: 64 }).notNull(),
+  isTutorial: tinyint('is_tutorial').notNull().default(0),
   createdAt: varchar('created_at', { length: 64 }).notNull(),
   updatedAt: varchar('updated_at', { length: 64 }).notNull(),
   deletedAt: varchar('deleted_at', { length: 64 }),

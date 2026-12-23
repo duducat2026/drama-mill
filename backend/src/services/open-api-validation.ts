@@ -40,10 +40,20 @@ function httpsUrl(value: unknown, field: string): string {
   }
 }
 
+/** 参考素材地址：无凭据 HTTPS URL，或平台本地 static 路径（提交时复核归属，服务端归一化为 base64/公网地址） */
+function refUrl(value: unknown, field: string): string {
+  if (typeof value === 'string' && /^\/?static\//.test(value.trim())) {
+    const raw = value.trim()
+    if (raw.length > 512) invalidRequest(`${field} 路径过长`)
+    return raw.startsWith('/') ? raw : `/${raw}`
+  }
+  return httpsUrl(value, field)
+}
+
 function urlList(value: unknown, field: string): string[] {
   if (value === undefined) return []
   if (!Array.isArray(value) || value.length > 10) invalidRequest(`${field} 必须为不超过 10 项的数组`)
-  return value.map(item => httpsUrl(item, field))
+  return value.map(item => refUrl(item, field))
 }
 
 function stringValue(value: unknown, field: string, max: number): string | undefined {
@@ -109,9 +119,9 @@ export function normalizeOpenApiRequest(
     params.reference_image_urls = urlList(body.reference_image_urls, 'reference_image_urls')
     params.reference_video_urls = urlList(body.reference_video_urls, 'reference_video_urls')
     params.reference_audio_urls = urlList(body.reference_audio_urls, 'reference_audio_urls')
-    if (body.image_url !== undefined) params.image_url = httpsUrl(body.image_url, 'image_url')
-    if (body.first_frame_url !== undefined) params.first_frame_url = httpsUrl(body.first_frame_url, 'first_frame_url')
-    if (body.last_frame_url !== undefined) params.last_frame_url = httpsUrl(body.last_frame_url, 'last_frame_url')
+    if (body.image_url !== undefined) params.image_url = refUrl(body.image_url, 'image_url')
+    if (body.first_frame_url !== undefined) params.first_frame_url = refUrl(body.first_frame_url, 'first_frame_url')
+    if (body.last_frame_url !== undefined) params.last_frame_url = refUrl(body.last_frame_url, 'last_frame_url')
   }
   return {
     kind,

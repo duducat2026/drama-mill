@@ -131,3 +131,18 @@
   .canvas-node, .cn-port { transition: none; }
   .cn-spin { animation: none; }
 }
+.cn-source { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--cv-line); background: var(--cv-ink); }
+.cn-source img, .cn-source video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cn-example-badge {
+  position: absolute; top: 6px; left: 6px; padding: 3px 7px;
+  border: 1px solid var(--cv-signal); color: var(--cv-ink); background: var(--cv-signal);
+  font: 700 8px/1 var(--font-mono, monospace); letter-spacing: .12em;
+}
+/* 参考图/首尾帧缩略条：真实参考实线框，示例参考虚线框 + 信号色标注 */
+.cn-refs { display: flex; align-items: flex-start; gap: 6px; flex: 0 0 auto; }
+.cn-ref { width: 54px; margin: 0; }
+.cn-ref img { display: block; width: 54px; height: 38px; border: 1px solid var(--cv-line); background: var(--cv-ink); object-fit: cover; }
+.cn-ref.is-example img { border-style: dashed; border-color: #60725f; }
+.cn-ref figcaption { margin-top: 2px; overflow: hidden; color: var(--cv-muted); font: 7px/1.3 var(--font-mono, monospace); letter-spacing: .04em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.cn-ref.is-example figcaption { color: var(--cv-signal); }
+.cn-ref-more { align-self: center; color: var(--cv-muted); font: 700 9px var(--font-mono, monospace); }

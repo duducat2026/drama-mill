@@ -25,7 +25,7 @@
       @zoom-out="viewportRef?.zoomBy(1 / 1.15)"
     />
 
-    <div v-if="graph" class="cw-stage">
+    <div v-if="graph" class="cw-stage" @dragover.prevent @drop="onDrop">
       <CanvasViewport
         ref="viewportRef"
         :graph="graph"
@@ -75,21 +75,26 @@
         :binding="generationView.binding"
         :pending="!!generationView.pendingSubmission"
         :output-stale="generationView.outputStale"
+        :image-assets="imageAssets"
+        :reversing="reversing"
         @update="graphView.updateNode"
         @param="updateParam"
         @precheck="generationView.runPrecheck"
         @submit="generationView.submit"
         @reconcile="generationView.reconcilePending"
+        @reverse="reversePrompt"
       />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, computed, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Loader2 } from 'lucide-vue-next'
 import CanvasViewport from '~/components/canvas/CanvasViewport.vue'
+import { canvasAPI } from '~/api/canvas'
+import { uploadAPI } from '~/api/assets'
 import { useCanvasDocument } from '~/composables/useCanvasDocument'
 import { useCanvasGraph } from '~/composables/useCanvasGraph'
 import { useCanvasViewport } from '~/composables/useCanvasViewport'
@@ -118,6 +123,7 @@ const viewportRef = ref<InstanceType<typeof CanvasViewport>>()
 const mobile = ref(false)
 const connectionSource = ref('')
 const connectionPointer = ref<Point | null>(null)
+const reversing = ref(false)
 const hashes = ref<Record<string, string>>({})
 let media: MediaQueryList | null = null
 
@@ -126,6 +132,9 @@ const jobFor = (nodeId: string) => {
   return binding?.job_id ? generationView.jobs[binding.job_id] : undefined
 }
 const isLinked = (nodeId?: string) => !!nodeId && !!graph.value?.edges.some(edge => edge.target_node_id === nodeId)
+const imageAssets = computed(() => (graph.value?.nodes || [])
+  .filter(node => node.type === 'image' && typeof node.params?.source_url === 'string' && node.params.source_url)
+  .map(node => ({ id: node.id, label: node.label || node.id.slice(-4), url: String(node.params!.source_url) })))
 const staleFor = (nodeId: string) => {
   const binding = documentView.bindings.find(item => item.node_id === nodeId)
   return !!binding?.job_id && !!hashes.value[nodeId] && binding.input_hash !== hashes.value[nodeId]
@@ -149,6 +158,44 @@ function updateParam(nodeId: string, key: string, value: unknown) {
   const node = graph.value?.nodes.find(item => item.id === nodeId)
   if (node) graphState.updateNode(nodeId, { params: { ...(node.params || {}), [key]: value } })
 }
+// 反推提示词：结果回填为新文本节点；图片节点无入边时自动接为提示词源，便于改词后重新生成
+async function reversePrompt() {
+  const node = graphView.selectedNode
+  if (!graph.value || !node || node.type !== 'image' || !documentState.currentId.value) return
+  reversing.value = true
+  try {
+    const { prompt } = await canvasAPI.reversePrompt(documentState.currentId.value, node.id)
+    if (!graph.value) return
+    const position = nextNodePosition(graph.value, 'text', { x: node.x, y: node.y })
+    const created = graphState.addNode('text', position.x, position.y)
+    if (created) {
+      graphState.updateNode(created.id, { label: t('canvas.reverseNodeLabel'), text: prompt })
+      if (!isLinked(node.id)) graphState.connect(created.id, node.id)
+    }
+    toast.success(t('canvas.reverseDone'))
+  } catch (err) {
+    toast.error(err instanceof Error && err.message ? err.message : t('canvas.reverseFailed'))
+  } finally { reversing.value = false }
+}
+// 拖入本地图片/视频自动上传并建节点（万镜一刻式素材导入），单次最多 5 个文件
+async function onDrop(event: DragEvent) {
+  const files = Array.from(event.dataTransfer?.files || [])
+    .filter(file => file.type.startsWith('image/') || file.type.startsWith('video/'))
+  if (!files.length || !graph.value) return
+  for (const file of files.slice(0, 5)) {
+    const type: CanvasNodeType = file.type.startsWith('image/') ? 'image' : 'video'
+    try {
+      const uploaded = type === 'image' ? await uploadAPI.image(file) : await uploadAPI.video(file)
+      if (!graph.value) return
+      const center = viewportRef.value?.center() || { x: 160, y: 140 }
+      const position = nextNodePosition(graph.value, type, center)
+      const created = graphState.addNode(type, position.x, position.y)
+      if (created) graphState.updateNode(created.id, { params: { ...(created.params || {}), source_url: uploaded.url } })
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : t('canvas.uploadFailed'))
+    }
+  }
+}
 function startConnection(nodeId: string) {
   if (mobile.value) return
   connectionSource.value = nodeId
@@ -162,12 +209,15 @@ function finishConnection(nodeId: string) {
 }
 function cancelConnection() { connectionSource.value = ''; connectionPointer.value = null }
 function fitView() {
-  const size = viewportRef.value?.size
-  if (size) viewport.fit(size.width, size.height)
+  const size = viewportRef.value?.measureNow()
+  if (size) viewport.fit(size.width, size.height, mobile.value ? 24 : 80)
 }
 function onKeydown(event: KeyboardEvent) {
-  const target = event.target as HTMLElement | null
-  if (target?.matches('input, textarea, select, [contenteditable="true"]')) return
+  const target = event.target
+  // 非 Element target（如合成事件落在 window）忽略；模态浮层打开期间背景快捷键一律失效
+  if (!(target instanceof Element)) return
+  if (target.closest('[aria-modal="true"]')) return
+  if (target.matches('input, textarea, select, [contenteditable="true"]')) return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
     void documentState.saveNow()
@@ -185,8 +235,11 @@ watch(documentState.currentId, () => { graphState.clearSelection(); cancelConnec
 watch([mobile, documentState.currentId], async ([isMobile, id]) => {
   if (!isMobile || !id || !graph.value) return
   await nextTick()
-  const size = viewportRef.value?.size
-  if (size) viewport.fit(size.width, size.height)
+  // 同步重测容器：ResizeObserver 回调可能尚未更新 size，直接取会拿到桌面旧尺寸导致窄屏溢出
+  const size = viewportRef.value?.measureNow()
+  if (size) viewport.fit(size.width, size.height, 24)
+  // 自动 fit 不落地：避免窄屏缩放被自动保存后污染桌面端视口
+  documentState.syncViewOnlySnapshot()
 }, { flush: 'post' })
 onMounted(() => {
   media = window.matchMedia('(max-width: 820px)')

@@ -45,8 +45,15 @@ export interface CanvasSummary {
   title: string
   revision: number
   node_count: number
+  is_tutorial?: boolean
   created_at: string
   updated_at: string
+}
+export interface CanvasListResult {
+  items: CanvasSummary[]
+  total: number
+  page: number
+  page_size: number
 }
 export interface CanvasDetail extends CanvasSummary {
   schema_version: number

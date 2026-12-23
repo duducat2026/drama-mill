@@ -78,6 +78,11 @@ function measure() {
   const rect = containerEl.value?.getBoundingClientRect()
   if (rect) size.value = { width: rect.width, height: rect.height }
 }
+// ResizeObserver 回调晚于布局变更；外部 fit 前先同步重测，避免拿到视口切换前的旧尺寸
+function measureNow() {
+  measure()
+  return size.value
+}
 function zoomBy(factor: number) {
   emit('update-viewport', zoomAround(props.graph.viewport, props.graph.viewport.zoom * factor, { x: size.value.width / 2, y: size.value.height / 2 }))
 }
@@ -93,7 +98,7 @@ onMounted(() => {
   if (containerEl.value) observer.observe(containerEl.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
-defineExpose({ zoomBy, center, size })
+defineExpose({ zoomBy, center, size, measureNow })
 </script>
 
 <style scoped src="~/assets/styles/canvas-viewport.css"></style>

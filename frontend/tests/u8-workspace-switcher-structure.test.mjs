@@ -37,6 +37,16 @@ test('U8 switcher stays before main navigation while the account area remains ri
   assert.match(switcher, /v-if="enabled" class="ws-create-area"/)
 })
 
+test('U8 窄屏顶栏双行化与切换器图标化，收敛规则写在组件内防 scoped 覆盖', () => {
+  const css = read('app/assets/styles/workspace.css')
+  const nav = read('app/components/common/AppHeaderNav.vue')
+  assert.match(layout, /@media \(max-width: 600px\) \{[\s\S]*?\.header-nav \{ order: 5; flex: 1 0 100%; justify-content: space-between; \}/)
+  assert.match(layout, /\.brand-text \{ display: none; \}/)
+  assert.match(nav, /@media \(max-width: 900px\) \{[\s\S]*?\.nav-link span \{ display: none; \}/)
+  assert.match(css, /\.ws-switcher \{ flex: 0 0 auto; \}/)
+  assert.match(css, /\.ws-switcher-copy \{ display: none; \}/)
+})
+
 test('U8 invite tokens and workspace passwords never enter browser request logs', () => {
   assert.match(core, /requestLogPath\(path: string\)/)
   assert.match(core, /requestLogPath[\s\S]*?\[redacted\]\$2/)
